@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import { useAccountingStore } from '../store/useAccountingStore';
 import { formatCurrency } from '../core/accountingEngine';
+import { CurrencyInput } from './common/CurrencyInput';
 import {
-  TableProperties,
   CheckCircle2,
   AlertTriangle,
   Eye,
   Edit3,
-  HelpCircle,
+  RotateCcw,
+  Sparkles,
 } from 'lucide-react';
 
 export const TrialBalanceView: React.FC = () => {
@@ -15,15 +16,14 @@ export const TrialBalanceView: React.FC = () => {
   const trialBalance = getTrialBalance();
 
   const [viewMode, setViewMode] = useState<'auto' | 'practice'>('auto');
-
   const [practiceRows, setPracticeRows] = useState<
     Record<
       string,
       {
-        totalDebit: string;
-        totalCredit: string;
-        debitBalance: string;
-        creditBalance: string;
+        totalDebit: number;
+        totalCredit: number;
+        debitBalance: number;
+        creditBalance: number;
       }
     >
   >({});
@@ -37,18 +37,32 @@ export const TrialBalanceView: React.FC = () => {
   const handlePracticeChange = (
     code: string,
     field: 'totalDebit' | 'totalCredit' | 'debitBalance' | 'creditBalance',
-    val: string
+    val: number
   ) => {
     setPracticeRows((prev) => ({
       ...prev,
       [code]: {
-        totalDebit: prev[code]?.totalDebit || '',
-        totalCredit: prev[code]?.totalCredit || '',
-        debitBalance: prev[code]?.debitBalance || '',
-        creditBalance: prev[code]?.creditBalance || '',
+        totalDebit: prev[code]?.totalDebit || 0,
+        totalCredit: prev[code]?.totalCredit || 0,
+        debitBalance: prev[code]?.debitBalance || 0,
+        creditBalance: prev[code]?.creditBalance || 0,
         [field]: val,
       },
     }));
+  };
+
+  const handleFillExample = () => {
+    const filled: typeof practiceRows = {};
+    trialBalance.rows.forEach((r) => {
+      filled[r.accountCode] = {
+        totalDebit: r.totalDebit,
+        totalCredit: r.totalCredit,
+        debitBalance: r.debitBalance,
+        creditBalance: r.creditBalance,
+      };
+    });
+    setPracticeRows(filled);
+    setPracticeCheckResult({ isChecked: false, errors: [], isCorrect: false });
   };
 
   const handleCheckPractice = () => {
@@ -56,34 +70,30 @@ export const TrialBalanceView: React.FC = () => {
 
     trialBalance.rows.forEach((actualRow) => {
       const user = practiceRows[actualRow.accountCode] || {
-        totalDebit: '0',
-        totalCredit: '0',
-        debitBalance: '0',
-        creditBalance: '0',
+        totalDebit: 0,
+        totalCredit: 0,
+        debitBalance: 0,
+        creditBalance: 0,
       };
-      const uDebit = parseFloat(user.totalDebit) || 0;
-      const uCredit = parseFloat(user.totalCredit) || 0;
-      const uDebBal = parseFloat(user.debitBalance) || 0;
-      const uCredBal = parseFloat(user.creditBalance) || 0;
 
-      if (Math.abs(uDebit - actualRow.totalDebit) > 0.01) {
+      if (Math.abs(user.totalDebit - actualRow.totalDebit) > 0.01) {
         errors.push(
-          `${actualRow.accountCode} ${actualRow.accountName}: Borç toplamı yanlış. (Girilen: ${uDebit}, Olması gereken: ${actualRow.totalDebit})`
+          `${actualRow.accountCode} ${actualRow.accountName}: Borç toplamı hatalı (Girilen: ${formatCurrency(user.totalDebit)}, Beklenen: ${formatCurrency(actualRow.totalDebit)}).`
         );
       }
-      if (Math.abs(uCredit - actualRow.totalCredit) > 0.01) {
+      if (Math.abs(user.totalCredit - actualRow.totalCredit) > 0.01) {
         errors.push(
-          `${actualRow.accountCode} ${actualRow.accountName}: Alacak toplamı yanlış. (Girilen: ${uCredit}, Olması gereken: ${actualRow.totalCredit})`
+          `${actualRow.accountCode} ${actualRow.accountName}: Alacak toplamı hatalı (Girilen: ${formatCurrency(user.totalCredit)}, Beklenen: ${formatCurrency(actualRow.totalCredit)}).`
         );
       }
-      if (Math.abs(uDebBal - actualRow.debitBalance) > 0.01) {
+      if (Math.abs(user.debitBalance - actualRow.debitBalance) > 0.01) {
         errors.push(
-          `${actualRow.accountCode} ${actualRow.accountName}: Borç bakiyesi yanlış. (Girilen: ${uDebBal}, Olması gereken: ${actualRow.debitBalance})`
+          `${actualRow.accountCode} ${actualRow.accountName}: Borç bakiyesi hatalı (Girilen: ${formatCurrency(user.debitBalance)}, Beklenen: ${formatCurrency(actualRow.debitBalance)}).`
         );
       }
-      if (Math.abs(uCredBal - actualRow.creditBalance) > 0.01) {
+      if (Math.abs(user.creditBalance - actualRow.creditBalance) > 0.01) {
         errors.push(
-          `${actualRow.accountCode} ${actualRow.accountName}: Alacak bakiyesi yanlış. (Girilen: ${uCredBal}, Olması gereken: ${actualRow.creditBalance})`
+          `${actualRow.accountCode} ${actualRow.accountName}: Alacak bakiyesi hatalı (Girilen: ${formatCurrency(user.creditBalance)}, Beklenen: ${formatCurrency(actualRow.creditBalance)}).`
         );
       }
     });
@@ -95,112 +105,173 @@ export const TrialBalanceView: React.FC = () => {
     });
   };
 
+  const practiceTotals = trialBalance.rows.reduce(
+    (acc, r) => {
+      const u = practiceRows[r.accountCode];
+      if (!u) return acc;
+      acc.totalDebit += u.totalDebit || 0;
+      acc.totalCredit += u.totalCredit || 0;
+      acc.debitBalance += u.debitBalance || 0;
+      acc.creditBalance += u.creditBalance || 0;
+      return acc;
+    },
+    { totalDebit: 0, totalCredit: 0, debitBalance: 0, creditBalance: 0 }
+  );
+
+  const displayedTotals =
+    viewMode === 'practice'
+      ? {
+          totalDebit: practiceTotals.totalDebit,
+          totalCredit: practiceTotals.totalCredit,
+          totalDebitBalance: practiceTotals.debitBalance,
+          totalCreditBalance: practiceTotals.creditBalance,
+        }
+      : trialBalance;
+
+  const totalsMatch =
+    Math.abs(displayedTotals.totalDebit - displayedTotals.totalCredit) < 0.01;
+  const balancesMatch =
+    Math.abs(
+      displayedTotals.totalDebitBalance - displayedTotals.totalCreditBalance
+    ) < 0.01;
+
   return (
-    <div className="space-y-6">
-      {/* Üst Başlık ve Mod Değiştirici */}
-      <div className="bg-surface dark:bg-[#1C1B19] p-5 sm:p-6 rounded-[2rem] shadow-[0_12px_32px_-8px_rgba(24,24,27,0.05)] border border-border-subtle dark:border-zinc-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition-colors">
-        <div>
+    <div className="space-y-5">
+      {/* Header Toolbar */}
+      <div className="rounded-xl border border-line bg-surface p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2.5">
-            <TableProperties className="w-5 h-5 text-primary" />
-            <h3 className="text-lg font-card-title font-bold text-text-primary dark:text-white">
-              Mizan (Geçici Mizan Cetveli)
-            </h3>
-            {trialBalance.isBalanced ? (
-              <span className="inline-flex items-center gap-1 text-xs font-ledger-readout bg-secondary-container/40 text-on-secondary-container px-2.5 py-0.5 rounded-full font-semibold border border-secondary/30">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                Mizan Dengeli
+            <h1 className="font-sans font-semibold text-lg text-ink">
+              Geçici Mizan Cetveli
+            </h1>
+            {trialBalance.rows.length > 0 && (
+              <span
+                className={`inline-flex items-center gap-1 text-xs font-mono px-2.5 py-0.5 rounded-md font-medium ${
+                  trialBalance.isBalanced
+                    ? 'bg-credit-soft text-credit'
+                    : 'bg-danger-soft text-danger'
+                }`}
+              >
+                {trialBalance.isBalanced ? (
+                  <>
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Dengeli</span>
+                  </>
+                ) : (
+                  <>
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    <span>Fark var</span>
+                  </>
+                )}
               </span>
-            ) : trialBalance.rows.length > 0 ? (
-              <span className="inline-flex items-center gap-1 text-xs font-ledger-readout bg-accent-surface text-primary px-2.5 py-0.5 rounded-full font-semibold border border-primary/30">
-                <AlertTriangle className="w-3.5 h-3.5" />
-                Dengesizlik Var
-              </span>
-            ) : null}
+            )}
           </div>
-          <p className="text-xs sm:text-sm font-body-editorial text-text-secondary dark:text-zinc-400 mt-1">
-            T-hesaplarının toplamlarını ve bakiye denkliklerini doğrulayan resmi
-            kontrol cetveli
+          <p className="text-xs sm:text-sm text-ink-secondary">
+            {trialBalance.rows.length} hareketli TDHP hesabı
           </p>
         </div>
 
-        <div className="flex bg-surface-muted dark:bg-zinc-900 p-1 rounded-full border border-border-subtle dark:border-zinc-800 text-xs font-ledger-readout font-semibold">
-          <button
-            type="button"
-            onClick={() => setViewMode('auto')}
-            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full transition-all cursor-pointer ${
-              viewMode === 'auto'
-                ? 'bg-surface dark:bg-zinc-800 text-text-primary dark:text-white font-bold shadow-xs'
-                : 'text-text-secondary dark:text-zinc-400 hover:text-text-primary'
-            }`}
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Mizan görünüm modu"
+            className="inline-flex p-1 rounded-lg bg-surface-2 border border-line text-xs font-medium h-auto"
           >
-            <Eye className="w-3.5 h-3.5" />
-            <span>Otomatik Mizan</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('practice')}
-            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full transition-all cursor-pointer ${
-              viewMode === 'practice'
-                ? 'bg-surface dark:bg-zinc-800 text-text-primary dark:text-white font-bold shadow-xs'
-                : 'text-text-secondary dark:text-zinc-400 hover:text-text-primary'
-            }`}
-          >
-            <Edit3 className="w-3.5 h-3.5" />
-            <span>Kendin Doldur (Alıştırma)</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('auto')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
+                viewMode === 'auto'
+                  ? 'bg-surface text-ink shadow-xs font-semibold'
+                  : 'text-ink-secondary hover:text-ink'
+              }`}
+            >
+              <Eye className="w-3.5 h-3.5" />
+              <span>Otomatik</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('practice')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
+                viewMode === 'practice'
+                  ? 'bg-surface text-ink shadow-xs font-semibold'
+                  : 'text-ink-secondary hover:text-ink'
+              }`}
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+              <span>Kendin Doldur</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {viewMode === 'practice' && (
-        <div className="bg-surface dark:bg-[#1C1B19] border border-border-subtle dark:border-zinc-800 rounded-[2rem] p-5 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-2.5">
-            <HelpCircle className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-            <span className="leading-relaxed font-body-editorial text-text-secondary dark:text-zinc-300">
-              <strong className="text-text-primary dark:text-white">
-                Alıştırma Görevi:
-              </strong>{' '}
-              T-Hesapları sekmesine bakarak her hesabın borç-alacak tutarlarını
-              ve kalan bakiyesini aşağıdaki kutulara giriniz.
-            </span>
+      {/* Practice Action Bar */}
+      {viewMode === 'practice' && trialBalance.rows.length > 0 && (
+        <div className="rounded-xl border border-line bg-surface p-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs sm:text-sm text-ink-secondary">
+            T-cetveli sonuçlarına göre her hesabın borç, alacak ve kalan tutarlarını gir.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setPracticeRows({});
+                setPracticeCheckResult({
+                  isChecked: false,
+                  errors: [],
+                  isCorrect: false,
+                });
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface-2 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Temizle</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleFillExample}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-2 hover:bg-accent-soft hover:text-accent text-xs font-medium text-ink cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Çözümü Yükle</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleCheckPractice}
+              className="px-4 py-1.5 rounded-lg bg-accent hover:bg-accent-hover text-accent-fg text-xs font-semibold cursor-pointer"
+            >
+              Mizanı Kontrol Et
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={handleCheckPractice}
-            className="px-4 py-2 bg-primary-container hover:bg-primary text-on-primary-container font-ledger-readout font-bold rounded-full shadow-xs transition-colors shrink-0 cursor-pointer text-xs"
-          >
-            Mizanımı Kontrol Et
-          </button>
         </div>
       )}
 
+      {/* Practice Feedback */}
       {practiceCheckResult.isChecked && viewMode === 'practice' && (
         <div
-          className={`p-4 rounded-2xl border text-xs font-ledger-readout ${
+          role="status"
+          className={`rounded-xl border p-4 text-xs sm:text-sm ${
             practiceCheckResult.isCorrect
-              ? 'bg-secondary-fixed/25 border-secondary/30 text-secondary'
-              : 'bg-accent-surface border-primary/30 text-primary'
+              ? 'bg-credit-soft/60 border-credit/30 text-ink'
+              : 'bg-danger-soft/50 border-danger/30 text-ink'
           }`}
         >
           {practiceCheckResult.isCorrect ? (
-            <div className="flex items-center gap-2 font-bold">
-              <CheckCircle2 className="w-5 h-5" />
-              <span>
-                Harika! Mizan satırlarınızın ve bakiyelerinizin tamamı doğru
-                dolduruldu.
-              </span>
+            <div className="flex items-center gap-2 font-semibold text-credit">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Tüm mizan toplamları ve bakiyeler doğru.</span>
             </div>
           ) : (
             <div className="space-y-1.5">
-              <div className="flex items-center gap-2 font-bold">
+              <div className="flex items-center gap-2 font-semibold text-danger">
                 <AlertTriangle className="w-4 h-4" />
                 <span>
-                  Mizanınızda tespit edilen hatalar (
-                  {practiceCheckResult.errors.length}):
+                  Tespit edilen farklar ({practiceCheckResult.errors.length})
                 </span>
               </div>
-              <ul className="list-disc list-inside space-y-1 text-text-primary">
-                {practiceCheckResult.errors.map((err, idx) => (
-                  <li key={idx}>{err}</li>
+              <ul className="list-disc list-inside space-y-1 text-ink-secondary">
+                {practiceCheckResult.errors.map((err, i) => (
+                  <li key={i}>{err}</li>
                 ))}
               </ul>
             </div>
@@ -208,126 +279,120 @@ export const TrialBalanceView: React.FC = () => {
         </div>
       )}
 
-      {/* Mizan Tablosu */}
-      <div className="bg-surface dark:bg-[#1C1B19] rounded-[2rem] shadow-[0_12px_32px_-8px_rgba(24,24,27,0.06)] border border-border-subtle dark:border-zinc-800 overflow-hidden transition-colors tabular-nums">
+      {/* Monograph Table */}
+      <div className="rounded-xl border border-line bg-surface overflow-hidden tabular-nums">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-surface-muted/70 dark:bg-zinc-900 text-text-primary dark:text-white text-xs font-ledger-readout font-bold text-center border-b border-border-subtle dark:border-zinc-800">
+              <tr className="bg-surface-2/80 border-b border-line font-mono text-[11px] font-semibold text-ink-secondary text-center">
                 <th
                   colSpan={2}
-                  className="py-3 px-4 text-left border-r border-border-subtle dark:border-zinc-800"
+                  className="py-2.5 px-4 text-left border-r border-line"
                 >
-                  TDHP HESAP BİLGİSİ
+                  Hesap
                 </th>
-                <th
-                  colSpan={2}
-                  className="py-3 px-4 border-r border-border-subtle dark:border-zinc-800"
-                >
-                  TUTARLAR TOPLAMI (TL)
+                <th colSpan={2} className="py-2.5 px-4 border-r border-line">
+                  Tutarlar Toplamı (TL)
                 </th>
-                <th colSpan={2} className="py-3 px-4">
-                  BAKİYELER (KALANLAR) (TL)
+                <th colSpan={2} className="py-2.5 px-4">
+                  Kalanlar / Bakiyeler (TL)
                 </th>
               </tr>
-              <tr className="bg-surface-muted/35 dark:bg-zinc-900/60 text-[11px] font-ledger-readout font-bold text-text-secondary dark:text-zinc-400 uppercase tracking-wider border-b border-border-subtle dark:border-zinc-800">
-                <th className="py-2.5 px-3 w-20 text-center border-r border-border-subtle dark:border-zinc-800">
+              <tr className="bg-surface-2/40 border-b border-line font-mono text-[11px] text-ink-muted uppercase tracking-wider">
+                <th className="py-2.5 px-3 w-20 text-center border-r border-line">
                   Kod
                 </th>
-                <th className="py-2.5 px-4 border-r border-border-subtle dark:border-zinc-800">
-                  Hesap Adı
-                </th>
-                <th className="py-2.5 px-4 w-36 text-right border-r border-border-subtle dark:border-zinc-800">
+                <th className="py-2.5 px-4 border-r border-line">Hesap Adı</th>
+                <th className="py-2.5 px-3 w-36 text-right border-r border-line">
                   Borç
                 </th>
-                <th className="py-2.5 px-4 w-36 text-right border-r border-border-subtle dark:border-zinc-800">
+                <th className="py-2.5 px-3 w-36 text-right border-r border-line">
                   Alacak
                 </th>
-                <th className="py-2.5 px-4 w-36 text-right border-r border-border-subtle dark:border-zinc-800">
-                  Borç Bakiye
+                <th className="py-2.5 px-3 w-36 text-right border-r border-line">
+                  Borç Kalan
                 </th>
-                <th className="py-2.5 px-4 w-36 text-right">Alacak Bakiye</th>
+                <th className="py-2.5 px-3 w-36 text-right">Alacak Kalan</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-subtle dark:divide-zinc-800 text-xs font-ledger-readout">
+
+            <tbody className="divide-y divide-line/70 text-xs font-mono">
               {trialBalance.rows.length > 0 ? (
                 trialBalance.rows.map((row) => {
                   if (viewMode === 'practice') {
-                    const user = practiceRows[row.accountCode] || {
-                      totalDebit: '',
-                      totalCredit: '',
-                      debitBalance: '',
-                      creditBalance: '',
+                    const u = practiceRows[row.accountCode] || {
+                      totalDebit: 0,
+                      totalCredit: 0,
+                      debitBalance: 0,
+                      creditBalance: 0,
                     };
                     return (
                       <tr
                         key={row.accountCode}
-                        className="hover:bg-surface-muted/30 dark:hover:bg-zinc-900/40"
+                        className="hover:bg-surface-2/30"
                       >
-                        <td className="py-2.5 px-3 text-center font-bold text-text-primary dark:text-zinc-200 border-r border-border-subtle dark:border-zinc-800">
+                        <td className="py-2 px-3 text-center font-semibold text-accent border-r border-line">
                           {row.accountCode}
                         </td>
-                        <td className="py-2.5 px-4 font-body-editorial font-medium text-text-primary dark:text-zinc-200 border-r border-border-subtle dark:border-zinc-800">
+                        <td className="py-2 px-4 font-sans font-medium text-ink border-r border-line">
                           {row.accountName}
                         </td>
-                        <td className="py-1.5 px-2 border-r border-border-subtle dark:border-zinc-800">
-                          <input
-                            type="number"
-                            value={user.totalDebit}
-                            onChange={(e) =>
+                        <td className="py-1.5 px-2 border-r border-line">
+                          <CurrencyInput
+                            value={u.totalDebit}
+                            ariaLabel={`${row.accountCode} borç toplamı`}
+                            onChange={(v) =>
                               handlePracticeChange(
                                 row.accountCode,
                                 'totalDebit',
-                                e.target.value
+                                v
                               )
                             }
-                            placeholder="0"
-                            className="w-full text-right p-1.5 bg-surface-muted/40 dark:bg-zinc-900 border border-border-subtle dark:border-zinc-800 rounded-md font-ledger-readout text-xs text-text-primary dark:text-white"
+                            className="py-1.5 text-xs"
                           />
                         </td>
-                        <td className="py-1.5 px-2 border-r border-border-subtle dark:border-zinc-800">
-                          <input
-                            type="number"
-                            value={user.totalCredit}
-                            onChange={(e) =>
+                        <td className="py-1.5 px-2 border-r border-line">
+                          <CurrencyInput
+                            value={u.totalCredit}
+                            ariaLabel={`${row.accountCode} alacak toplamı`}
+                            onChange={(v) =>
                               handlePracticeChange(
                                 row.accountCode,
                                 'totalCredit',
-                                e.target.value
+                                v
                               )
                             }
-                            placeholder="0"
-                            className="w-full text-right p-1.5 bg-surface-muted/40 dark:bg-zinc-900 border border-border-subtle dark:border-zinc-800 rounded-md font-ledger-readout text-xs text-text-primary dark:text-white"
+                            className="py-1.5 text-xs"
                           />
                         </td>
-                        <td className="py-1.5 px-2 border-r border-border-subtle dark:border-zinc-800">
-                          <input
-                            type="number"
-                            value={user.debitBalance}
-                            onChange={(e) =>
+                        <td className="py-1.5 px-2 border-r border-line">
+                          <CurrencyInput
+                            value={u.debitBalance}
+                            tone="debit"
+                            ariaLabel={`${row.accountCode} borç bakiyesi`}
+                            onChange={(v) =>
                               handlePracticeChange(
                                 row.accountCode,
                                 'debitBalance',
-                                e.target.value
+                                v
                               )
                             }
-                            placeholder="0"
-                            className="w-full text-right p-1.5 bg-surface-muted/40 dark:bg-zinc-900 border border-border-subtle dark:border-zinc-800 rounded-md font-ledger-readout text-xs text-text-primary dark:text-white"
+                            className="py-1.5 text-xs"
                           />
                         </td>
                         <td className="py-1.5 px-2">
-                          <input
-                            type="number"
-                            value={user.creditBalance}
-                            onChange={(e) =>
+                          <CurrencyInput
+                            value={u.creditBalance}
+                            tone="credit"
+                            ariaLabel={`${row.accountCode} alacak bakiyesi`}
+                            onChange={(v) =>
                               handlePracticeChange(
                                 row.accountCode,
                                 'creditBalance',
-                                e.target.value
+                                v
                               )
                             }
-                            placeholder="0"
-                            className="w-full text-right p-1.5 bg-surface-muted/40 dark:bg-zinc-900 border border-border-subtle dark:border-zinc-800 rounded-md font-ledger-readout text-xs text-text-primary dark:text-white"
+                            className="py-1.5 text-xs"
                           />
                         </td>
                       </tr>
@@ -337,30 +402,30 @@ export const TrialBalanceView: React.FC = () => {
                   return (
                     <tr
                       key={row.accountCode}
-                      className="hover:bg-surface-muted/25 dark:hover:bg-zinc-900/40 transition-colors"
+                      className="hover:bg-surface-2/30 transition-colors"
                     >
-                      <td className="py-3 px-3 text-center font-bold text-text-primary dark:text-white border-r border-border-subtle dark:border-zinc-800">
+                      <td className="py-3 px-3 text-center font-semibold text-accent border-r border-line">
                         {row.accountCode}
                       </td>
-                      <td className="py-3 px-4 font-body-editorial font-medium text-text-primary dark:text-zinc-200 border-r border-border-subtle dark:border-zinc-800">
+                      <td className="py-3 px-4 font-sans font-medium text-ink border-r border-line">
                         {row.accountName}
                       </td>
-                      <td className="py-3 px-4 text-right text-text-primary dark:text-white border-r border-border-subtle dark:border-zinc-800">
+                      <td className="py-3 px-3 text-right text-ink border-r border-line">
                         {row.totalDebit > 0
                           ? formatCurrency(row.totalDebit)
                           : '—'}
                       </td>
-                      <td className="py-3 px-4 text-right text-text-primary dark:text-white border-r border-border-subtle dark:border-zinc-800">
+                      <td className="py-3 px-3 text-right text-ink border-r border-line">
                         {row.totalCredit > 0
                           ? formatCurrency(row.totalCredit)
                           : '—'}
                       </td>
-                      <td className="py-3 px-4 text-right text-secondary dark:text-secondary-fixed font-semibold border-r border-border-subtle dark:border-zinc-800">
+                      <td className="py-3 px-3 text-right text-debit font-semibold border-r border-line">
                         {row.debitBalance > 0
                           ? formatCurrency(row.debitBalance)
                           : '—'}
                       </td>
-                      <td className="py-3 px-4 text-right text-primary dark:text-[#FFB4A4] font-semibold">
+                      <td className="py-3 px-3 text-right text-credit font-semibold">
                         {row.creditBalance > 0
                           ? formatCurrency(row.creditBalance)
                           : '—'}
@@ -372,75 +437,50 @@ export const TrialBalanceView: React.FC = () => {
                 <tr>
                   <td
                     colSpan={6}
-                    className="py-10 text-center text-text-muted font-body-editorial"
+                    className="py-12 text-center font-sans text-sm text-ink-muted"
                   >
-                    Henüz yevmiye kaydı girilmediği için mizan satırı oluşmadı.
+                    Henüz yevmiye kaydı girilmedi. Yevmiye sekmesinden kayıt
+                    eklediğinde mizan otomatik oluşur.
                   </td>
                 </tr>
               )}
             </tbody>
 
             <tfoot>
-              <tr className="bg-surface-contrast text-surface font-ledger-readout font-bold border-t border-border-subtle text-xs">
-                <td
-                  colSpan={2}
-                  className="py-3.5 px-4 border-r border-white/15 uppercase tracking-wider"
-                >
-                  GENEL MİZAN TOPLAMLARI:
+              <tr className="bg-surface-2 border-t border-line-strong font-mono text-xs font-bold text-ink">
+                <td colSpan={2} className="py-3.5 px-4 border-r border-line">
+                  Genel Toplam
                 </td>
-                <td className="py-3.5 px-4 text-right border-r border-white/15">
-                  {formatCurrency(trialBalance.totalDebit)}
+                <td className="py-3.5 px-3 text-right border-r border-line">
+                  {formatCurrency(displayedTotals.totalDebit)}
                 </td>
-                <td className="py-3.5 px-4 text-right border-r border-white/15">
-                  {formatCurrency(trialBalance.totalCredit)}
+                <td className="py-3.5 px-3 text-right border-r border-line">
+                  {formatCurrency(displayedTotals.totalCredit)}
                 </td>
-                <td className="py-3.5 px-4 text-right text-secondary-fixed border-r border-white/15">
-                  {formatCurrency(trialBalance.totalDebitBalance)}
+                <td className="py-3.5 px-3 text-right text-debit border-r border-line">
+                  {formatCurrency(displayedTotals.totalDebitBalance)}
                 </td>
-                <td className="py-3.5 px-4 text-right text-primary-fixed">
-                  {formatCurrency(trialBalance.totalCreditBalance)}
+                <td className="py-3.5 px-3 text-right text-credit">
+                  {formatCurrency(displayedTotals.totalCreditBalance)}
                 </td>
               </tr>
             </tfoot>
           </table>
         </div>
 
-        <div className="bg-surface-muted/50 dark:bg-zinc-900 px-6 py-3.5 border-t border-border-subtle dark:border-zinc-800 flex flex-wrap items-center justify-between gap-4 text-xs font-ledger-readout">
+        <div className="px-4 py-3 border-t border-line bg-surface-2/40 flex flex-wrap items-center justify-between gap-4 text-xs font-mono">
           <div className="flex flex-wrap items-center gap-5">
-            <div className="flex items-center gap-1.5">
-              <span className="text-text-secondary dark:text-zinc-400">
-                1. Eşitlik (Tutarlar):
-              </span>
-              {Math.abs(trialBalance.totalDebit - trialBalance.totalCredit) <
-              0.01 ? (
-                <span className="text-secondary dark:text-secondary-fixed font-bold">
-                  ✓ Borç = Alacak
-                </span>
-              ) : (
-                <span className="text-primary font-bold">✗ Borç ≠ Alacak</span>
-              )}
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-text-secondary dark:text-zinc-400">
-                2. Eşitlik (Bakiyeler):
-              </span>
-              {Math.abs(
-                trialBalance.totalDebitBalance - trialBalance.totalCreditBalance
-              ) < 0.01 ? (
-                <span className="text-secondary dark:text-secondary-fixed font-bold">
-                  ✓ Borç Kalan = Alacak Kalan
-                </span>
-              ) : (
-                <span className="text-primary font-bold">
-                  ✗ Kalanlar Eşit Değil
-                </span>
-              )}
-            </div>
+            <span className={totalsMatch ? 'text-credit' : 'text-danger'}>
+              Tutarlar: {totalsMatch ? 'Borç = Alacak' : 'Eşit değil'}
+            </span>
+            <span className={balancesMatch ? 'text-credit' : 'text-danger'}>
+              Bakiyeler:{' '}
+              {balancesMatch ? 'Borç Kalan = Alacak Kalan' : 'Eşit değil'}
+            </span>
           </div>
-
-          <div className="text-text-muted text-[11px]">
-            {trialBalance.rows.length} TDHP Hesabı Hareket Gördü
-          </div>
+          <span className="text-ink-muted">
+            {viewMode === 'practice' ? 'Alıştırma toplamı' : 'Canlı mizan'}
+          </span>
         </div>
       </div>
     </div>

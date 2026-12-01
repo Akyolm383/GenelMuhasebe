@@ -143,7 +143,7 @@ export const useAccountingStore = create<AccountingStore>()(
   persist(
     (set, get) => ({
       currentScreen: 'welcome',
-      theme: 'light',
+      theme: 'dark',
       mode: 'ogrenme',
       currentScenarioId: SCENARIOS[0].id,
       customScenarios: {},

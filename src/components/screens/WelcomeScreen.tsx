@@ -1,5 +1,14 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { useAccountingStore, type AppMode } from '../../store/useAccountingStore';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import {
+  motion,
+  useScroll,
+  useTransform,
+  useReducedMotion,
+} from 'motion/react';
+import {
+  useAccountingStore,
+  type AppMode,
+} from '../../store/useAccountingStore';
 import { SCENARIOS } from '../../data/scenarios';
 import { LandingNavbar } from '../landing/LandingNavbar';
 import { LandingHero } from '../landing/LandingHero';
@@ -8,14 +17,16 @@ import { InteractiveTdhbExplorer } from '../landing/InteractiveTdhbExplorer';
 import { ScenarioSelectionSection } from '../landing/ScenarioSelectionSection';
 import { ScenarioGeneratorModal } from '../ScenarioGeneratorModal';
 
-const SECTION_IDS = ['canli-sahne', 'koreografi', 'tdhp-atlasi', 'dosyalar'];
+const SECTION_IDS = ['hero', 'dongu', 'hesap-plani', 'senaryolar'];
 
 export interface WelcomeScreenProps {
   readonly onOpenAccountsGuide: () => void;
+  readonly onOpenCommandPalette: () => void;
 }
 
 export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   onOpenAccountsGuide,
+  onOpenCommandPalette,
 }) => {
   const {
     startScenario,
@@ -25,17 +36,23 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   } = useAccountingStore();
 
   const allScenarios = getAllScenarios();
-  const [selectedScenarioId, setSelectedScenarioId] = useState<string>(
-    storeScenarioId || allScenarios[0]?.id || SCENARIOS[0].id
-  );
   const [selectedMode, setSelectedMode] = useState<AppMode>(
     storeMode || 'ogrenme'
   );
-  // Sayfa ilk açıldığında her zaman 01 numaralı ilk senaryo seçili başlar
   const [activeHeroScenarioIndex, setActiveHeroScenarioIndex] =
     useState<number>(0);
   const [showGeneratorModal, setShowGeneratorModal] = useState(false);
-  const [activeSection, setActiveSection] = useState<string>('canli-sahne');
+  const [activeSection, setActiveSection] = useState<string>('hero');
+  const finaleRef = useRef<HTMLElement>(null);
+  const prefersReduced = useReducedMotion();
+
+  const { scrollYProgress: finaleProgress } = useScroll({
+    target: finaleRef,
+    offset: ['start end', 'center center'],
+  });
+  const finaleY = useTransform(finaleProgress, [0, 1], [36, 0]);
+  const finaleOpacity = useTransform(finaleProgress, [0, 0.85], [0.25, 1]);
+  const finaleScale = useTransform(finaleProgress, [0, 1], [0.96, 1]);
 
   const scrollToSection = useCallback((sectionId: string) => {
     const el = document.getElementById(sectionId);
@@ -45,174 +62,149 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
     }
   }, []);
 
-  // Deterministik yukarıdan-aşağıya scroll-spy:
-  // Sayfanın en üstündeyken 1. sekme (canli-sahne), aşağı indikçe sırasıyla 2., 3. ve 4. sekme aktif olur.
   useEffect(() => {
-    const updateActiveSectionOnScroll = () => {
-      const scrollY = window.scrollY;
-      if (scrollY < 160) {
-        setActiveSection('canli-sahne');
+    const onScroll = () => {
+      if (window.scrollY < 160) {
+        setActiveSection('hero');
         return;
       }
-
-      const viewportTrigger = window.innerHeight * 0.32;
-      let currentId = SECTION_IDS[0];
-
+      const trigger = window.innerHeight * 0.35;
+      let current = SECTION_IDS[0];
       for (const id of SECTION_IDS) {
         const el = document.getElementById(id);
         if (!el) continue;
-        const rect = el.getBoundingClientRect();
-        if (rect.top <= viewportTrigger) {
-          currentId = id;
+        if (el.getBoundingClientRect().top <= trigger) {
+          current = id;
         }
       }
-
-      setActiveSection(currentId);
+      setActiveSection(current);
     };
 
-    updateActiveSectionOnScroll();
-    window.addEventListener('scroll', updateActiveSectionOnScroll, {
-      passive: true,
-    });
-    window.addEventListener('resize', updateActiveSectionOnScroll, {
-      passive: true,
-    });
-    return () => {
-      window.removeEventListener('scroll', updateActiveSectionOnScroll);
-      window.removeEventListener('resize', updateActiveSectionOnScroll);
-    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const handleSelectHeroScenario = (idx: number) => {
-    setActiveHeroScenarioIndex(idx);
-    if (allScenarios[idx]) {
-      setSelectedScenarioId(allScenarios[idx].id);
-    }
+  const handleLaunchDefault = () => {
+    const targetId =
+      allScenarios[activeHeroScenarioIndex]?.id ||
+      storeScenarioId ||
+      SCENARIOS[0].id;
+    startScenario(targetId, selectedMode);
   };
 
-  const handleSelectDossierScenario = (scenarioId: string) => {
-    setSelectedScenarioId(scenarioId);
-    const idx = allScenarios.findIndex((s) => s.id === scenarioId);
-    if (idx >= 0 && idx < 3) {
-      setActiveHeroScenarioIndex(idx);
-    }
-  };
-
-  const handleToggleMode = () => {
-    setSelectedMode((prev) => (prev === 'ogrenme' ? 'calisma' : 'ogrenme'));
-  };
-
-  const handleStart = () => {
-    startScenario(selectedScenarioId, selectedMode);
+  const handleLaunchSpecific = (scenarioId: string) => {
+    startScenario(scenarioId, selectedMode);
   };
 
   return (
-    <div className="min-h-screen bg-background dark:bg-[#121211] text-text-primary dark:text-[#F5F3EE] font-body-editorial paper-texture flex flex-col justify-between antialiased selection:bg-primary-container selection:text-white transition-colors">
-      {/* Shared Component: TopNavBar (Capsule Shape) */}
+    <div className="min-h-dvh bg-canvas text-ink flex flex-col">
       <LandingNavbar
         activeSection={activeSection}
-        selectedMode={selectedMode}
-        onToggleMode={handleToggleMode}
         onSelectSection={scrollToSection}
-        onOpenAccountsGuide={onOpenAccountsGuide}
-        onOpenGenerator={() => setShowGeneratorModal(true)}
-        onStartSimulator={handleStart}
+        onOpenCommandPalette={onOpenCommandPalette}
+        onStartSimulator={handleLaunchDefault}
       />
 
-      {/* Main Content Container with Top Spacing for Capsule Nav */}
-      <main className="pt-28 pb-20 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 space-y-24">
-        {/* SECTION 01: Asymmetric Split Hero & Tactile Financial Voucher Stage (6:6) */}
+      <main className="flex-1">
+        {/* Act I: Atmospheric Opening */}
         <LandingHero
           activeHeroScenarioIndex={activeHeroScenarioIndex}
-          onSelectHeroScenarioIndex={handleSelectHeroScenario}
-          onStartFullSimulator={handleStart}
-          onScrollToDossiers={() => scrollToSection('dosyalar')}
+          onSelectHeroScenarioIndex={setActiveHeroScenarioIndex}
+          onStartFullSimulator={handleLaunchDefault}
+          onScrollToDossiers={() => scrollToSection('senaryolar')}
         />
 
-        {/* SECTION 02 (Top 7:5 Split) & SECTION 03 (Bottom 12-Col) */}
-        <div className="space-y-20">
-          <AccountingPipelineSection
-            activeHeroScenarioIndex={activeHeroScenarioIndex}
-          />
+        {/* Act II: Sticky Scrubbed Story Stage */}
+        <AccountingPipelineSection />
 
-          {/* SECTION 03: Hesap Kodları Rehberi */}
-          <InteractiveTdhbExplorer onOpenAccountsGuide={onOpenAccountsGuide} />
-        </div>
+        {/* Act III: Interactive TDHP Explorer */}
+        <InteractiveTdhbExplorer onOpenAccountsGuide={onOpenAccountsGuide} />
 
-        {/* SECTION 04: Çalışma Soruları & Uygulama Senaryoları */}
+        {/* Act IV: Scenario Directory */}
         <ScenarioSelectionSection
           scenarios={allScenarios}
-          selectedScenarioId={selectedScenarioId}
-          onSelectScenarioId={handleSelectDossierScenario}
           selectedMode={selectedMode}
           onSelectMode={setSelectedMode}
+          onStartScenario={handleLaunchSpecific}
           onOpenGenerator={() => setShowGeneratorModal(true)}
-          onOpenAccountsGuide={onOpenAccountsGuide}
-          onStart={handleStart}
         />
+
+        {/* Atmospheric Typographic Finale */}
+        <section ref={finaleRef} className="py-24 lg:py-32 overflow-hidden">
+          <motion.div
+            style={
+              prefersReduced
+                ? undefined
+                : { y: finaleY, opacity: finaleOpacity, scale: finaleScale }
+            }
+            className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row md:items-end justify-between gap-8 will-change-transform"
+          >
+            <div className="space-y-4">
+              <h2 className="font-display text-[clamp(2.5rem,6vw,5rem)] leading-[1.02] tracking-[-0.03em] text-ink">
+                Borç eşittir <em className="italic text-ink-secondary">Alacak.</em>
+              </h2>
+              <p className="text-sm sm:text-base text-ink-secondary max-w-md">
+                Doğrudan yevmiye masasına geç, kayıtlarını gir ve bilançonu
+                dengele.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <motion.button
+                type="button"
+                whileHover={prefersReduced ? undefined : { y: -2 }}
+                whileTap={prefersReduced ? undefined : { scale: 0.98 }}
+                onClick={handleLaunchDefault}
+                className="px-6 py-3 rounded-lg bg-accent hover:bg-accent-hover text-accent-fg text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                Çalışmaya Başla
+              </motion.button>
+              <motion.button
+                type="button"
+                whileHover={prefersReduced ? undefined : { y: -2 }}
+                whileTap={prefersReduced ? undefined : { scale: 0.98 }}
+                onClick={() => setShowGeneratorModal(true)}
+                className="px-6 py-3 rounded-lg border border-line-strong bg-surface hover:bg-surface-2 text-ink text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                Özel Senaryo Üret
+              </motion.button>
+            </div>
+          </motion.div>
+        </section>
       </main>
 
-      {/* Shared Component: Footer (Student-Friendly Editorial Type) */}
-      <footer className="w-full bg-background dark:bg-[#121211] border-t border-border-subtle dark:border-zinc-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-12 flex flex-col md:flex-row justify-between items-center gap-6">
-          {/* Brand & Copyright */}
-          <div className="space-y-2 text-center md:text-left">
-            <div className="text-[1.25rem] font-hero-display font-bold text-text-primary dark:text-[#F5F3EE]">
-              Genel Muhasebe Stüdyosu
-            </div>
-            <p className="font-ledger-readout text-text-secondary dark:text-zinc-400 text-[0.8125rem]">
-              Üniversite Genel Muhasebe I &amp; II Dersleri İçin İnteraktif Yevmiye, T-Cetveli, Mizan ve Bilanço Çalışma Platformu
-            </p>
-            <p className="text-[0.75rem] font-ledger-readout text-text-muted dark:text-zinc-500">
-              101 Alınan Çekler • 103 Verilen Çekler (-) • 191/391 KDV Hesaplamaları • Kendin Doldur T-Cetveli &amp; Bilanço Pratiği
-            </p>
+      {/* Clean Minimal Footer */}
+      <footer className="border-t border-line bg-surface/50">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-ink-muted">
+          <div className="font-medium text-ink-secondary">
+            Genel Muhasebe Stüdyosu
           </div>
-
-          {/* Footer Navigation Links */}
-          <div className="flex flex-wrap items-center justify-center gap-6 text-[0.8125rem] font-ledger-readout">
+          <div className="flex flex-wrap items-center justify-center gap-5">
             <button
               type="button"
               onClick={onOpenAccountsGuide}
-              className="text-text-primary dark:text-[#F5F3EE] underline underline-offset-4 font-semibold cursor-pointer hover:text-primary transition-colors"
+              className="hover:text-ink transition-colors cursor-pointer"
             >
-              Hesap Kodları Sözlüğü
+              TDHP Hesap Sözlüğü
             </button>
             <button
               type="button"
-              onClick={() => scrollToSection('canli-sahne')}
-              className="text-text-secondary dark:text-zinc-400 hover:text-text-primary dark:hover:text-white transition-colors cursor-pointer"
+              onClick={onOpenCommandPalette}
+              className="hover:text-ink transition-colors cursor-pointer"
             >
-              01 • Yevmiye &amp; T-Cetveli
+              Hızlı Arama (Ctrl+K)
             </button>
             <button
               type="button"
-              onClick={() => scrollToSection('koreografi')}
-              className="text-text-secondary dark:text-zinc-400 hover:text-text-primary dark:hover:text-white transition-colors cursor-pointer"
+              onClick={() => scrollToSection('senaryolar')}
+              className="hover:text-ink transition-colors cursor-pointer"
             >
-              02 • 4 Adımda Muhasebe
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollToSection('tdhp-atlasi')}
-              className="text-text-secondary dark:text-zinc-400 hover:text-text-primary dark:hover:text-white transition-colors cursor-pointer"
-            >
-              03 • Hesap Rehberi
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedMode('calisma');
-                scrollToSection('dosyalar');
-              }}
-              className="text-text-secondary dark:text-zinc-400 hover:text-text-primary dark:hover:text-white transition-colors cursor-pointer"
-            >
-              04 • Çalışma Soruları
+              Senaryolar
             </button>
           </div>
         </div>
       </footer>
 
-      {/* Dinamik Senaryo / Görev Üretici Modal */}
       <ScenarioGeneratorModal
         isOpen={showGeneratorModal}
         onClose={() => setShowGeneratorModal(false)}

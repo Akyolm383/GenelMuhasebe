@@ -1,30 +1,42 @@
-import React, { useEffect } from 'react';
-import { useAccountingStore } from '../../store/useAccountingStore';
-import type { ActiveTab } from '../../store/useAccountingStore';
+import React, { useEffect, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import {
+  useAccountingStore,
+  type ActiveTab,
+} from '../../store/useAccountingStore';
 import { JournalEntryForm } from '../JournalEntryForm';
 import { LedgerView } from '../LedgerView';
 import { TrialBalanceView } from '../TrialBalanceView';
 import { BalanceSheetView } from '../BalanceSheetView';
+import { QuickCalculator } from '../common/QuickCalculator';
 import {
   ArrowLeft,
-  Sun,
+  Calculator,
+  Check,
+  AlertCircle,
   Moon,
-  BookOpen,
-  Lightbulb,
-  CheckCircle2,
   RotateCcw,
+  Search,
+  Sun,
+  Printer,
 } from 'lucide-react';
 
 export interface WorkspaceScreenProps {
   readonly onOpenAccountsGuide: () => void;
+  readonly onOpenCommandPalette: () => void;
+  readonly isCalculatorOpen: boolean;
+  readonly setIsCalculatorOpen: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
 export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
   onOpenAccountsGuide,
+  onOpenCommandPalette,
+  isCalculatorOpen,
+  setIsCalculatorOpen,
 }) => {
   const {
+    getAllScenarios,
     getCurrentScenario,
-    getActiveTransaction,
     getTrialBalance,
     getBalanceSheet,
     activeTransactionIndex,
@@ -32,8 +44,9 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
     activeTab,
     setActiveTab,
     mode,
+    setMode,
     userEntries,
-    requestNextHint,
+    startScenario,
     finishScenarioAndShowSummary,
     resetCurrentScenario,
     returnToWelcome,
@@ -41,14 +54,11 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
     toggleTheme,
   } = useAccountingStore();
 
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      window.scrollTo(0, 0);
-    }
-  }, [activeTransactionIndex]);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const prefersReduced = useReducedMotion();
 
+  const allScenarios = getAllScenarios();
   const scenario = getCurrentScenario();
-  const activeTx = getActiveTransaction();
   const trialBalance = getTrialBalance();
   const balanceSheet = getBalanceSheet();
   const totalTx = scenario.transactions.length;
@@ -58,85 +68,141 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
     return lines.some((l) => l.accountCode && (l.debit > 0 || l.credit > 0));
   }).length;
 
+  // Keyboard shortcuts for workspace navigation (Alt+1..4 tabs, Alt+Left/Right tx)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === '1') {
+        e.preventDefault();
+        setActiveTab('yevmiye');
+      } else if (e.key === '2') {
+        e.preventDefault();
+        setActiveTab('defterikebir');
+      } else if (e.key === '3') {
+        e.preventDefault();
+        setActiveTab('mizan');
+      } else if (e.key === '4') {
+        e.preventDefault();
+        setActiveTab('bilanco');
+      } else if (e.key === 'ArrowRight' && activeTab === 'yevmiye') {
+        if (activeTransactionIndex < totalTx - 1) {
+          e.preventDefault();
+          setActiveTransactionIndex(activeTransactionIndex + 1);
+        }
+      } else if (e.key === 'ArrowLeft' && activeTab === 'yevmiye') {
+        if (activeTransactionIndex > 0) {
+          e.preventDefault();
+          setActiveTransactionIndex(activeTransactionIndex - 1);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    activeTab,
+    activeTransactionIndex,
+    totalTx,
+    setActiveTab,
+    setActiveTransactionIndex,
+  ]);
+
   const stages: {
     id: ActiveTab;
-    code: string;
     label: string;
-    shortLabel: string;
-    suffix?: string;
+    shortcut: string;
+    status?: 'ok' | 'warn';
   }[] = [
-    {
-      id: 'yevmiye',
-      code: '01',
-      label: 'Yevmiye Defteri',
-      shortLabel: 'Yevmiye',
-      suffix: activeTab === 'yevmiye' ? '[Aktif]' : undefined,
-    },
-    {
-      id: 'defterikebir',
-      code: '02',
-      label: 'T-Cetveli (Büyük Defter)',
-      shortLabel: 'T-Cetveli',
-    },
+    { id: 'yevmiye', label: 'Yevmiye', shortcut: '1' },
+    { id: 'defterikebir', label: 'T-Cetveli', shortcut: '2' },
     {
       id: 'mizan',
-      code: '03',
-      label: 'Geçici Mizan',
-      shortLabel: 'Mizan',
-      suffix: trialBalance.isBalanced ? '(Dengeli)' : '(Fark)',
+      label: 'Mizan',
+      shortcut: '3',
+      status:
+        trialBalance.rows.length > 0
+          ? trialBalance.isBalanced
+            ? 'ok'
+            : 'warn'
+          : undefined,
     },
     {
       id: 'bilanco',
-      code: '04',
       label: 'Bilanço',
-      shortLabel: 'Bilanço',
-      suffix: balanceSheet.isBalanced ? '(Denk)' : '(Fark)',
+      shortcut: '4',
+      status:
+        balanceSheet.assets.totalAssets !== 0 ||
+        balanceSheet.liabilities.totalLiabilitiesAndEquity !== 0
+          ? balanceSheet.isBalanced
+            ? 'ok'
+            : 'warn'
+          : undefined,
     },
   ];
 
+  const handleResetClick = () => {
+    if (!confirmReset) {
+      setConfirmReset(true);
+      setTimeout(() => setConfirmReset(false), 3000);
+      return;
+    }
+    resetCurrentScenario();
+    setConfirmReset(false);
+  };
+
   return (
-    <div className="min-h-screen overflow-x-hidden bg-background dark:bg-[#121211] text-text-primary dark:text-[#F5F3EE] font-body-editorial paper-texture flex flex-col justify-between transition-colors">
-      {/* 1. YÜZEN KAPSÜL ÜST ÇALIŞMA TEZGAHI BARI (Stitch Capsule App Bar) */}
-      <header className="sticky top-4 z-40 px-3 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto rounded-3xl xl:rounded-full bg-surface/95 dark:bg-[#1C1B19]/95 backdrop-blur-md border border-border-subtle dark:border-zinc-800 shadow-[0_12px_32px_-8px_rgba(24,24,27,0.06),0_2px_6px_-1px_rgba(24,24,27,0.04)] px-3.5 sm:px-5 py-2.5">
-          <div className="flex items-center justify-between gap-2 sm:gap-3">
-            {/* Sol: Atölye Vitrini & Şirket Dosyası */}
-            <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+    <div className="min-h-dvh bg-canvas text-ink flex flex-col">
+      {/* Compact Precision Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur-md no-print">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6">
+          <div className="h-14 flex items-center justify-between gap-2 sm:gap-3">
+            {/* Left: Home + Inline Scenario Switcher + Progress */}
+            <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
                 onClick={returnToWelcome}
-                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-text-secondary dark:text-zinc-300 hover:text-text-primary dark:hover:text-white hover:bg-accent-surface dark:hover:bg-zinc-800 transition-colors active:scale-[0.98] cursor-pointer shrink-0"
-                title="Ana Sayfaya Dön"
+                aria-label="Ana sayfaya dön"
+                title="Ana sayfaya dön"
+                className="p-2 rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-2 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <ArrowLeft className="w-4 h-4" />
-                <span className="font-ledger-readout text-xs hidden md:inline leading-tight">
-                  Ana Sayfa
-                </span>
               </button>
 
-              <div className="h-5 w-px bg-border-subtle dark:bg-zinc-800 hidden sm:block shrink-0" />
+              <div className="h-4 w-px bg-line hidden sm:block shrink-0" />
 
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="hidden lg:inline-flex px-2 py-1 rounded text-[10px] font-ledger-readout font-bold tracking-wider bg-surface-contrast dark:bg-[#F5F3EE] text-surface dark:text-[#18181B] uppercase leading-tight shrink-0">
-                  GM / ATÖLYE
+              <div className="flex items-center gap-2 min-w-0">
+                <label htmlFor="workspace-scenario-select" className="sr-only">
+                  Senaryo seç
+                </label>
+                <select
+                  id="workspace-scenario-select"
+                  value={scenario.id}
+                  onChange={(e) => startScenario(e.target.value, mode)}
+                  className="max-w-[145px] sm:max-w-[220px] truncate bg-surface-2/80 hover:bg-surface-2 border border-line rounded-lg px-2.5 py-1.5 text-xs sm:text-sm font-semibold text-ink cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  {allScenarios.map((sc) => (
+                    <option
+                      key={sc.id}
+                      value={sc.id}
+                      className="bg-surface text-ink"
+                    >
+                      {sc.companyName} ({sc.difficulty})
+                    </option>
+                  ))}
+                </select>
+
+                <span
+                  title="Kayıt girilen işlem sayısı"
+                  className="hidden md:inline-flex items-center font-mono text-xs text-ink-muted tabular-nums whitespace-nowrap"
+                >
+                  {recordedCount}/{totalTx}
                 </span>
-                <div className="flex flex-col max-w-[135px] sm:max-w-[190px] xl:max-w-[200px]">
-                  <span className="font-card-title text-xs sm:text-sm font-bold text-text-primary dark:text-white leading-tight truncate">
-                    {scenario.companyName}
-                  </span>
-                  <div className="flex items-center gap-1.5 font-ledger-readout text-[10px] sm:text-[11px] tabular-nums whitespace-nowrap">
-                    <span className="text-secondary dark:text-secondary-fixed font-semibold">
-                      {recordedCount}/{totalTx} İşlem Kayıtlı
-                    </span>
-                  </div>
-                </div>
               </div>
             </div>
 
-            {/* Orta (Masaüstü >= 1280px): 4'lü Muhasebe Defter Aşamaları */}
+            {/* Center (xl+): 4 Accounting Stage Tabs */}
             <nav
-              aria-label="Muhasebe Defter Aşamaları"
-              className="hidden xl:flex items-center gap-1 bg-surface-muted/70 dark:bg-zinc-900 p-1 rounded-full border border-border-subtle dark:border-zinc-800 shrink-0"
+              aria-label="Muhasebe aşamaları"
+              className="hidden xl:flex items-center gap-1 p-1 rounded-lg bg-surface-2 border border-line h-auto"
             >
               {stages.map((st) => {
                 const isActive = activeTab === st.id;
@@ -145,94 +211,144 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
                     key={st.id}
                     type="button"
                     onClick={() => setActiveTab(st.id)}
-                    className={`px-3 py-1.5 rounded-full font-ledger-readout text-xs transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                    className={`relative isolate px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                       isActive
-                        ? 'bg-primary-container text-on-primary-container font-semibold shadow-xs'
-                        : 'text-text-secondary dark:text-zinc-400 hover:text-text-primary dark:hover:text-white hover:bg-surface/60 dark:hover:bg-zinc-800'
+                        ? 'text-ink font-semibold'
+                        : 'text-ink-secondary hover:text-ink'
                     }`}
                   >
                     {isActive && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-surface animate-pulse" />
+                      <motion.span
+                        layoutId="workspace-stage-pill"
+                        transition={{
+                          type: 'spring',
+                          stiffness: 520,
+                          damping: 38,
+                        }}
+                        className="absolute inset-0 rounded-md bg-surface shadow-xs z-0"
+                      />
                     )}
-                    <span>
-                      {st.code} • {st.shortLabel}
-                    </span>
-                    {st.suffix && (
-                      <span
-                        className={`hidden 2xl:inline text-[10px] ${
-                          isActive
-                            ? 'opacity-95'
-                            : 'text-text-muted dark:text-zinc-500'
-                        }`}
-                      >
-                        {st.suffix}
-                      </span>
+                    <span className="relative z-10">{st.label}</span>
+                    {st.status === 'ok' && (
+                      <Check
+                        className="w-3.5 h-3.5 text-credit relative z-10"
+                        aria-label="Dengeli"
+                      />
+                    )}
+                    {st.status === 'warn' && (
+                      <AlertCircle
+                        className="w-3.5 h-3.5 text-danger relative z-10"
+                        aria-label="Dengesiz"
+                      />
                     )}
                   </button>
                 );
               })}
             </nav>
 
-            {/* Sağ: Hesap Kodları, Görevi Sıfırla, İpucu, Tema ve Görevi Bitir */}
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Right: QoL Tools + Finish */}
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+              {/* Mode Toggle */}
               <button
                 type="button"
-                onClick={onOpenAccountsGuide}
-                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-text-secondary dark:text-zinc-200 hover:text-text-primary hover:bg-surface-muted dark:hover:bg-zinc-800 font-ledger-readout text-xs border border-border-subtle dark:border-zinc-700 transition-colors cursor-pointer"
-                title="Hesap Kodları Sözlüğü"
+                onClick={() =>
+                  setMode(mode === 'ogrenme' ? 'calisma' : 'ogrenme')
+                }
+                title="Öğrenme ve Sınav modu arasında geç"
+                className="hidden lg:inline-flex items-center px-2.5 py-1.5 rounded-lg border border-line bg-surface-2/60 hover:bg-surface-2 text-xs font-medium text-ink-secondary hover:text-ink transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                <BookOpen className="w-3.5 h-3.5 text-primary dark:text-[#FFB4A4]" />
-                <span className="hidden lg:inline">Hesap Kodları</span>
+                {mode === 'ogrenme' ? 'Öğrenme' : 'Sınav'}
               </button>
 
+              {/* Calculator */}
               <button
                 type="button"
-                onClick={resetCurrentScenario}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-text-secondary dark:text-zinc-300 hover:text-primary hover:bg-accent-surface dark:hover:bg-zinc-800 font-ledger-readout text-xs border border-border-subtle dark:border-zinc-700 transition-colors cursor-pointer"
-                title="Bu görevin tüm kayıtlarını sıfırla ve baştan çöz"
+                onClick={() => setIsCalculatorOpen((v) => !v)}
+                aria-label="Hesap makinesini aç veya kapat"
+                title="Hesap Makinesi"
+                className={`p-2 rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                  isCalculatorOpen
+                    ? 'bg-accent-soft text-accent'
+                    : 'text-ink-secondary hover:text-ink hover:bg-surface-2'
+                }`}
               >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">Sıfırla</span>
+                <Calculator className="w-4 h-4" />
               </button>
 
-              {mode === 'ogrenme' && (
-                <button
-                  type="button"
-                  onClick={() => requestNextHint(activeTx.id)}
-                  className="p-2 rounded-full text-text-secondary dark:text-zinc-300 hover:bg-accent-surface dark:hover:bg-zinc-800 hover:text-primary transition-colors relative cursor-pointer"
-                  title="Adım Adım Çözüm İpucu"
-                >
-                  <Lightbulb className="w-4 h-4" />
-                  <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-primary" />
-                </button>
-              )}
+              {/* Command Palette (Ctrl+K) */}
+              <button
+                type="button"
+                onClick={onOpenCommandPalette}
+                aria-label="Hızlı arama ve komutlar (Ctrl+K)"
+                title="Hesap veya Senaryo Ara (Ctrl+K)"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-line bg-surface-2/60 hover:bg-surface-2 text-xs text-ink-secondary hover:text-ink transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <Search className="w-3.5 h-3.5" />
+                <kbd className="hidden sm:inline font-mono text-[10px] text-ink-muted">
+                  Ctrl K
+                </kbd>
+              </button>
 
+              {/* Reset (2-step safe confirmation) */}
+              <button
+                type="button"
+                onClick={handleResetClick}
+                aria-label="Senaryoyu sıfırla"
+                title="Bu senaryonun kayıtlarını sıfırla"
+                className={`p-2 rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                  confirmReset
+                    ? 'bg-danger-soft text-danger px-2.5 text-xs font-medium flex items-center gap-1'
+                    : 'text-ink-secondary hover:text-ink hover:bg-surface-2'
+                }`}
+              >
+                <RotateCcw className="w-4 h-4" />
+                {confirmReset && <span>Emin misin?</span>}
+              </button>
+
+              {/* Print Sheet */}
+              <button
+                type="button"
+                onClick={() => window.print()}
+                aria-label="Çalışma kağıdını yazdır"
+                title="Yazdır / PDF"
+                className="hidden md:inline-flex p-2 rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <Printer className="w-4 h-4" />
+              </button>
+
+              {/* Theme Toggle */}
               <button
                 type="button"
                 onClick={toggleTheme}
-                aria-label="Temayı Değiştir"
-                className="p-2 rounded-full text-text-secondary dark:text-zinc-300 hover:bg-surface-muted dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                aria-label={
+                  theme === 'dark' ? 'Açık temaya geç' : 'Koyu temaya geç'
+                }
+                className="p-2 rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 {theme === 'dark' ? (
-                  <Sun className="w-4 h-4 text-amber-400" />
+                  <Sun className="w-4 h-4" />
                 ) : (
-                  <Moon className="w-4 h-4 text-text-primary" />
+                  <Moon className="w-4 h-4" />
                 )}
               </button>
 
+              {/* Finish & Audit CTA */}
               <button
                 type="button"
                 onClick={finishScenarioAndShowSummary}
-                className="px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-full bg-surface-contrast dark:bg-[#F5F3EE] hover:bg-text-secondary text-surface dark:text-[#18181B] font-ledger-readout text-[11px] sm:text-xs font-semibold shadow-xs transition-transform active:scale-[0.98] cursor-pointer whitespace-nowrap"
+                className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg bg-accent hover:bg-accent-hover text-accent-fg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                <span className="hidden sm:inline">Görevi Bitir &amp; Karne Al</span>
+                <span className="hidden sm:inline">Bitir ve Karne Al</span>
                 <span className="sm:hidden">Bitir</span>
               </button>
             </div>
           </div>
 
-          {/* Mobil / Tablet Defter Aşamaları (< 1280px) */}
-          <div className="flex xl:hidden items-center gap-1.5 mt-2.5 pt-2.5 border-t border-border-subtle dark:border-zinc-800 overflow-x-auto">
+          {/* Mobile / Tablet Stage Tabs (< xl) */}
+          <nav
+            aria-label="Muhasebe aşamaları"
+            className="flex xl:hidden items-center gap-1.5 pb-2.5 pt-1 overflow-x-auto h-auto"
+          >
             {stages.map((st) => {
               const isActive = activeTab === st.id;
               return (
@@ -240,133 +356,58 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
                   key={st.id}
                   type="button"
                   onClick={() => setActiveTab(st.id)}
-                  className={`px-3 py-1.5 rounded-full font-ledger-readout text-xs transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                     isActive
-                      ? 'bg-primary-container text-on-primary-container font-semibold shadow-xs'
-                      : 'bg-surface-muted/70 dark:bg-zinc-900 text-text-secondary dark:text-zinc-400'
+                      ? 'bg-accent text-accent-fg font-semibold'
+                      : 'bg-surface-2 text-ink-secondary'
                   }`}
                 >
-                  {isActive && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-surface" />
+                  <span>{st.label}</span>
+                  {st.status === 'ok' && (
+                    <Check className="w-3.5 h-3.5 shrink-0" />
                   )}
-                  <span>
-                    {st.code} • {st.shortLabel}
-                  </span>
+                  {st.status === 'warn' && (
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  )}
                 </button>
               );
             })}
-          </div>
-        </div>
-      </header>
-
-      {/* 2. ANA SİMÜLASYON ÇALIŞMA TEZGAHI */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-16 space-y-6">
-        {/* İŞLEM ZİNCİRİ (Yalnızca Yevmiye Kayıt Adımında Gösterilir) */}
-        {activeTab === 'yevmiye' && (
-          <section className="bg-surface dark:bg-[#1C1B19] rounded-2xl p-3 border border-border-subtle dark:border-zinc-800 shadow-[0_4px_16px_-4px_rgba(24,24,27,0.04)]">
-            <div className="flex items-center gap-2 overflow-x-auto pb-0.5 tabular-nums">
-              <span className="font-ledger-readout text-[11px] uppercase tracking-wider text-text-muted dark:text-zinc-400 px-2 font-bold shrink-0">
-                İŞLEM ZİNCİRİ:
-              </span>
-
-              {scenario.transactions.map((tx, idx) => {
-                const isActive = idx === activeTransactionIndex;
-                const lines = userEntries[tx.id] || [];
-                const isRecorded = lines.some(
-                  (l) => l.accountCode && (l.debit > 0 || l.credit > 0)
-                );
-
-                return (
-                  <button
-                    key={tx.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveTransactionIndex(idx);
-                      if (activeTab !== 'yevmiye') {
-                        setActiveTab('yevmiye');
-                      }
-                    }}
-                    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-ledger-readout text-xs transition-all shrink-0 cursor-pointer ${
-                      isActive
-                        ? 'bg-accent-surface dark:bg-[#3A1D16] border border-primary/40 text-primary dark:text-[#FFB4A4] font-semibold shadow-xs'
-                        : isRecorded
-                        ? 'bg-secondary-container/30 dark:bg-emerald-950/60 border border-secondary/25 text-on-secondary-container dark:text-emerald-300'
-                        : 'bg-surface-muted dark:bg-zinc-900 text-text-muted dark:text-zinc-400 hover:text-text-primary dark:hover:text-zinc-200'
-                    }`}
-                    title={tx.description}
-                  >
-                    {isActive ? (
-                      <span className="relative flex h-2 w-2">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
-                        <span className="relative inline-flex rounded-full h-2 w-2 bg-primary" />
-                      </span>
-                    ) : isRecorded ? (
-                      <CheckCircle2 className="w-3.5 h-3.5 text-secondary dark:text-emerald-400" />
-                    ) : null}
-
-                    <span>
-                      #{tx.order} {tx.title}
-                      {isActive ? ' [Aktif]' : ''}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        {/* AKTİF SEKME İÇERİĞİ */}
-        {activeTab === 'yevmiye' && <JournalEntryForm />}
-        {activeTab === 'defterikebir' && <LedgerView />}
-        {activeTab === 'mizan' && <TrialBalanceView />}
-        {activeTab === 'bilanco' && <BalanceSheetView />}
-      </main>
-
-      {/* 3. EDİTÖRYAL ATÖLYE ALT BİLGİ ÇUBUĞU (Stitch Editorial Footer) */}
-      <footer className="w-full bg-background dark:bg-[#121211] border-t border-border-subtle dark:border-zinc-800 mt-auto">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex flex-col md:flex-row justify-between items-center gap-6">
-          <div className="flex flex-col items-center md:items-start gap-1">
-            <span className="text-lg font-hero-display font-bold tracking-tight text-text-primary dark:text-white">
-              Genel Muhasebe Stüdyosu
-            </span>
-            <p className="text-text-secondary dark:text-zinc-400 font-ledger-readout text-xs text-center md:text-left">
-              © 2026 Genel Muhasebe Stüdyosu — Tekdüzen Hesap Planı (TDHP) &amp;
-              Çift Taraflı Kayıt Sistemi
-            </p>
-          </div>
-
-          <nav className="flex flex-wrap items-center justify-center gap-5 font-ledger-readout text-xs">
             <button
               type="button"
               onClick={onOpenAccountsGuide}
-              className="text-text-secondary dark:text-zinc-400 hover:text-primary dark:hover:text-white transition-colors cursor-pointer"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium bg-surface-2 text-ink-secondary whitespace-nowrap shrink-0 cursor-pointer"
             >
-              TDHP Dizini
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('yevmiye')}
-              className="text-text-secondary dark:text-zinc-400 hover:text-primary dark:hover:text-white transition-colors cursor-pointer"
-            >
-              Muhasebe İlkeleri
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('mizan')}
-              className="text-text-secondary dark:text-zinc-400 hover:text-primary dark:hover:text-white transition-colors cursor-pointer"
-            >
-              Mizan Kuralları
-            </button>
-            <button
-              type="button"
-              onClick={finishScenarioAndShowSummary}
-              className="text-text-secondary dark:text-zinc-400 hover:text-primary dark:hover:text-white transition-colors cursor-pointer"
-            >
-              Denetim Karnesi
+              TDHP Sözlük
             </button>
           </nav>
         </div>
-      </footer>
+      </header>
+
+      {/* Main Studio Area with Crisp Fast Tab Transition */}
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-5 lg:px-6 py-5 sm:py-6">
+        <motion.div
+          key={activeTab}
+          initial={prefersReduced ? false : { opacity: 0.4, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
+        >
+          {activeTab === 'yevmiye' && (
+            <JournalEntryForm
+              onOpenCalculator={() => setIsCalculatorOpen(true)}
+              onOpenAccountsGuide={onOpenAccountsGuide}
+            />
+          )}
+          {activeTab === 'defterikebir' && <LedgerView />}
+          {activeTab === 'mizan' && <TrialBalanceView />}
+          {activeTab === 'bilanco' && <BalanceSheetView />}
+        </motion.div>
+      </main>
+
+      {/* Floating Collapsible KDV Calculator */}
+      <QuickCalculator
+        isOpen={isCalculatorOpen}
+        onClose={() => setIsCalculatorOpen(false)}
+      />
     </div>
   );
 };

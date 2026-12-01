@@ -3,121 +3,194 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-hero-display: "Outfit", sans-serif;
-  --font-section-header: "Outfit", sans-serif;
-  --font-card-title: "Outfit", sans-serif;
-  --font-headline: "Outfit", sans-serif;
-  --font-body-editorial: "Plus Jakarta Sans", sans-serif;
-  --font-sans: "Plus Jakarta Sans", sans-serif;
-  --font-ledger-readout: "JetBrains Mono", monospace;
-  --font-mono: "JetBrains Mono", monospace;
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-background: #F5F3EE;
-  --color-surface: #FFFFFF;
-  --color-surface-muted: #EAE7DF;
-  --color-surface-contrast: #18181B;
-  --color-surface-container-low: #FFF0EE;
-  --color-surface-container: #FFE9E5;
-  --color-surface-container-high: #FBE3DE;
+  /* Semantic tokens bound to CSS custom properties */
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-surface-2: var(--bg-surface-2);
+  --color-surface-elevated: var(--bg-elevated);
+  --color-ink: var(--text-primary);
+  --color-ink-secondary: var(--text-secondary);
+  --color-ink-muted: var(--text-muted);
+  --color-line: var(--border-subtle);
+  --color-line-strong: var(--border-strong);
 
-  --color-text-primary: #18181B;
-  --color-text-secondary: #57534E;
-  --color-text-muted: #8C877E;
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
 
-  --color-primary: #A6331B;
-  --color-primary-container: #C84B31;
-  --color-on-primary: #FFFFFF;
-  --color-on-primary-container: #FFFBFF;
-  --color-accent-surface: #FBECE8;
-  --color-primary-fixed: #FFDAD3;
+  --color-debit: var(--debit);
+  --color-debit-soft: var(--debit-soft);
+  --color-credit: var(--credit);
+  --color-credit-soft: var(--credit-soft);
+  --color-warn: var(--warning);
+  --color-warn-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+}
 
-  --color-secondary: #1B6B4D;
-  --color-semantic-balance: #1F6E50;
-  --color-secondary-fixed: #A6F3CD;
-  --color-secondary-fixed-dim: #8AD6B1;
+/* Light Mode — Pure Neutral Crisp White & Ink */
+:root {
+  color-scheme: light;
+  --bg-canvas: #FAFAFA;
+  --bg-surface: #FFFFFF;
+  --bg-surface-2: #F4F4F5;
+  --bg-elevated: #FFFFFF;
+  --text-primary: #09090B;
+  --text-secondary: #52525B;
+  --text-muted: #71717A;
+  --border-subtle: #E4E4E7;
+  --border-strong: #D4D4D8;
 
-  --color-semantic-warning: #B93829;
-  --color-error-container: #FFDAD6;
-  --color-border-subtle: #E2DFD7;
+  --accent: #09090B;
+  --accent-hover: #27272A;
+  --accent-fg: #FFFFFF;
+  --accent-soft: rgba(9, 9, 11, 0.06);
+
+  --debit: #18181B;
+  --debit-soft: rgba(24, 24, 27, 0.07);
+  --credit: #16A34A;
+  --credit-soft: rgba(22, 163, 74, 0.10);
+  --warning: #D97706;
+  --warning-soft: rgba(217, 119, 6, 0.10);
+  --danger: #DC2626;
+  --danger-soft: rgba(220, 38, 38, 0.10);
+}
+
+/* Dark Mode — Pure Neutral Black/Graphite & Crisp White (Zero Blue, Zero Brown) */
+.dark {
+  color-scheme: dark;
+  --bg-canvas: #0A0A0A;
+  --bg-surface: #121212;
+  --bg-surface-2: #1A1A1A;
+  --bg-elevated: #222222;
+  --text-primary: #FAFAFA;
+  --text-secondary: #A1A1AA;
+  --text-muted: #71717A;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  --accent: #FFFFFF;
+  --accent-hover: #E4E4E7;
+  --accent-fg: #09090B;
+  --accent-soft: rgba(255, 255, 255, 0.08);
+
+  --debit: #E4E4E7;
+  --debit-soft: rgba(255, 255, 255, 0.08);
+  --credit: #22C55E;
+  --credit-soft: rgba(34, 197, 94, 0.12);
+  --warning: #F59E0B;
+  --warning-soft: rgba(245, 158, 11, 0.12);
+  --danger: #EF4444;
+  --danger-soft: rgba(239, 68, 68, 0.12);
 }
 
 @layer base {
+  html {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    accent-color: var(--accent);
+    scrollbar-color: var(--border-strong) transparent;
+    scrollbar-width: auto;
+  }
+
   body {
-    background-color: #F5F3EE;
-    color: #18181B;
-    font-family: var(--font-body-editorial);
-    min-height: 100vh;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    min-height: 100dvh;
+    overflow-x: clip;
   }
 
-  .dark body {
-    background-color: #121211;
-    color: #F5F3EE;
+  ::selection {
+    background-color: var(--accent);
+    color: var(--accent-fg);
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
   }
 }
 
-/* Warm Architectural Paper Dot-Matrix Texture */
-.paper-texture {
-  background-color: #F5F3EE;
-  background-image: radial-gradient(rgba(24, 24, 27, 0.055) 1px, transparent 1px);
-  background-size: 24px 24px;
-}
-
-.dark .paper-texture {
-  background-color: #121211;
-  background-image: radial-gradient(rgba(245, 243, 238, 0.05) 1px, transparent 1px);
-  background-size: 24px 24px;
-}
-
-/* Enforce Tabular Numerals for all Financial Readouts */
-.font-ledger-readout,
+/* Tabular numerals enforced for financial precision */
 .font-mono,
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Ledger Hairlines */
-.ledger-t-left {
-  border-right: 1.5px solid #E2DFD7;
-}
-.dark .ledger-t-left {
-  border-right: 1.5px solid #2A2926;
-}
-
-.ledger-t-header {
-  border-bottom: 2px solid #18181B;
-}
-.dark .ledger-t-header {
-  border-bottom: 2px solid #E2DFD7;
-}
-
+/* Accounting Double Underline for closed T-accounts & final totals */
 .double-underline {
-  border-bottom: 3px double #C84B31;
+  border-bottom: 3px double var(--credit);
 }
 
-/* Custom Sleek Scrollbar */
-html {
-  scrollbar-width: thin;
-  scrollbar-color: #D4CFC4 transparent;
-}
-html.dark,
-.dark {
-  scrollbar-color: #2E2D2A #121211;
-}
-
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-::-webkit-scrollbar-track {
+/* Native <dialog> top-layer modal styling + scroll containment (Modern Web Guidance) */
+dialog.studio-dialog {
+  padding: 0;
+  border: none;
   background: transparent;
+  color: var(--text-primary);
+  max-width: min(100vw - 2rem, var(--dialog-max-w, 40rem));
+  max-height: calc(100dvh - 2rem);
+  width: 100%;
+  margin: auto;
+  overflow: visible;
 }
 
-::-webkit-scrollbar-thumb {
-  background-color: #D4CFC4;
-  border-radius: 9999px;
+dialog.studio-dialog:modal {
+  overscroll-behavior: contain;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background-color: #B8B1A4;
+dialog.studio-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(6px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.studio-dialog[open] {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    transition:
+      opacity 180ms cubic-bezier(0.16, 1, 0.3, 1),
+      transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+      display 180ms allow-discrete,
+      overlay 180ms allow-discrete;
+  }
+
+  @starting-style {
+    dialog.studio-dialog[open] {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+    }
+  }
+}
+
+/* Hide number input spin buttons for cleaner accounting entry */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+/* Print Stylesheet for Clean Study Sheets */
+@media print {
+  body {
+    background: #FFFFFF !important;
+    color: #09090B !important;
+  }
+  .no-print {
+    display: none !important;
+  }
 }

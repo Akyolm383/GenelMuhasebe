@@ -1,12 +1,12 @@
-import React from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import React, { useRef } from 'react';
 import {
-  CheckCircle2,
-  CheckCheck,
-  Maximize2,
-  ReceiptText,
-  ShieldCheck,
-} from 'lucide-react';
+  motion,
+  useScroll,
+  useTransform,
+  useSpring,
+  useReducedMotion,
+  AnimatePresence,
+} from 'motion/react';
 import {
   HERO_VOUCHER_SCENARIOS,
   type HeroVoucherScenario,
@@ -19,405 +19,313 @@ export interface LandingHeroProps {
   readonly onScrollToDossiers: () => void;
 }
 
+const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const;
+
 export const LandingHero: React.FC<LandingHeroProps> = ({
   activeHeroScenarioIndex,
   onSelectHeroScenarioIndex,
   onStartFullSimulator,
+  onScrollToDossiers,
 }) => {
+  const sectionRef = useRef<HTMLElement>(null);
+  const prefersReduced = useReducedMotion();
+
+  const { scrollYProgress } = useScroll({
+    target: sectionRef,
+    offset: ['start start', 'end start'],
+  });
+
+  const smoothProgress = useSpring(scrollYProgress, {
+    stiffness: 110,
+    damping: 26,
+    mass: 0.4,
+  });
+
+  const imageScale = useTransform(smoothProgress, [0, 1], [1.02, 1.14]);
+  const imageOpacity = useTransform(smoothProgress, [0, 0.85], [0.62, 0.12]);
+  const headlineY = useTransform(smoothProgress, [0, 1], [0, -56]);
+  const cardY = useTransform(smoothProgress, [0, 1], [0, -28]);
+  const cueOpacity = useTransform(smoothProgress, [0, 0.16], [1, 0]);
+
   const activeVoucher: HeroVoucherScenario =
     HERO_VOUCHER_SCENARIOS[activeHeroScenarioIndex] ||
     HERO_VOUCHER_SCENARIOS[0];
 
+  const scenarioShortLabels = [
+    'Kuruluş ve Sermaye',
+    'Çekle Mal Alışı (103)',
+    'Müşteri Çekiyle Satış (101)',
+  ];
+
   return (
     <section
-      id="canli-sahne"
-      className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start scroll-mt-28"
+      ref={sectionRef}
+      id="hero"
+      className="relative min-h-[100dvh] flex flex-col justify-between pt-20 pb-8 overflow-hidden border-b border-line"
     >
-      {/* Left Column (6 Cols) */}
-      <div className="lg:col-span-6 space-y-6 pt-2 lg:pt-4">
-        {/* Eyebrow Badge */}
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-surface dark:bg-zinc-900 border border-border-subtle dark:border-zinc-800 text-text-secondary dark:text-zinc-300 text-[0.75rem] font-ledger-readout shadow-xs">
-          <span className="w-2 h-2 rounded-full bg-primary-container animate-ping shrink-0" />
-          <span className="tracking-wider text-[0.72rem] sm:text-[0.75rem] font-semibold text-text-primary dark:text-zinc-100 uppercase">
-            GENEL MUHASEBE DERSİ • İNTERAKTİF PRATİK STÜDYOSU
-          </span>
-        </div>
+      {/* Full-Bleed Art-Directed Monochrome Cinema Backdrop */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+      >
+        <motion.div
+          initial={prefersReduced ? false : { scale: 1.08, opacity: 0 }}
+          animate={prefersReduced ? undefined : { scale: 1.02, opacity: 1 }}
+          transition={{ duration: 1.1, ease: EASE_OUT_EXPO }}
+          style={
+            prefersReduced
+              ? undefined
+              : { scale: imageScale, opacity: imageOpacity }
+          }
+          className="absolute inset-0 will-change-transform"
+        >
+          <img
+            src="/images/cinema-ledger-hero.jpg"
+            alt=""
+            className="w-full h-full object-cover object-right grayscale contrast-[1.08] dark:opacity-100 opacity-15"
+          />
+        </motion.div>
 
-        {/* Monumental Editorial Display Headline with Inset Pill Capsules */}
-        <h1 className="text-[2.25rem] sm:text-[2.95rem] lg:text-[3.45rem] font-hero-display font-bold text-text-primary dark:text-[#F5F3EE] tracking-[-0.03em] leading-[1.09]">
-          Genel Muhasebeyi{' '}
-          <span className="inline-flex items-center px-3 py-1 mx-1 rounded-full bg-accent-surface dark:bg-[#3A1D16] border border-primary/20 dark:border-primary-container/40 text-primary dark:text-[#FFB4A4] font-ledger-readout text-[0.95rem] sm:text-[1.1rem] align-middle tracking-normal font-semibold tabular-nums">
-            BORÇ (SOL)
-          </span>{' '}
-          ve{' '}
-          <span className="inline-flex items-center px-3 py-1 mx-1 rounded-full bg-secondary-fixed/55 dark:bg-[#113828] border border-secondary/30 dark:border-secondary-fixed/30 text-secondary dark:text-secondary-fixed font-ledger-readout text-[0.95rem] sm:text-[1.1rem] align-middle tracking-normal font-semibold">
-            ALACAK (SAĞ)
-          </span>{' '}
-          Mantığıyla Ezberlemeden Öğren.
-        </h1>
-
-        {/* Editorial Explanatory Copy */}
-        <p className="text-text-secondary dark:text-zinc-400 text-base sm:text-[1.05rem] font-body-editorial leading-[1.65] max-w-xl">
-          Derste gördüğün <strong>Yevmiye Defteri</strong>,{' '}
-          <strong>Büyük Defter (T-Cetveli)</strong>, <strong>Mizan</strong> ve{' '}
-          <strong>Bilanço</strong> konularını adım adım uygula. Çek işlemleri
-          (101 Alınan Çekler / 103 Verilen Çekler), KDV hesaplamaları ve alış-satış
-          kayıtlarında hangi hesabın neden Borç ya da Alacak yazıldığını anında
-          görerek çöz.
-        </p>
-
-        {/* Interactive Scenario Quick-Selectors */}
-        <div className="space-y-2.5 pt-1">
-          <div className="text-[0.75rem] font-ledger-readout uppercase tracking-widest text-text-muted dark:text-zinc-400 font-semibold">
-            Canlı Örnek Kayıtlar (Tıkla &amp; İncele):
-          </div>
-          <div className="flex flex-wrap gap-2.5">
-            {HERO_VOUCHER_SCENARIOS.map((item, idx) => {
-              const isSelected = idx === activeHeroScenarioIndex;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onSelectHeroScenarioIndex(idx)}
-                  className={`px-4 py-2 rounded-full text-[0.8125rem] font-ledger-readout transition-all cursor-pointer flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container ${
-                    isSelected
-                      ? 'bg-surface dark:bg-zinc-900 text-primary dark:text-[#FFB4A4] border-2 border-primary-container ring-4 ring-primary-container/10 font-semibold shadow-xs'
-                      : 'bg-surface dark:bg-zinc-900/70 border border-border-subtle dark:border-zinc-800 text-text-secondary dark:text-zinc-400 hover:border-text-secondary dark:hover:border-zinc-600 hover:text-text-primary dark:hover:text-zinc-200'
-                  }`}
-                >
-                  {isSelected && (
-                    <CheckCircle2 className="w-4 h-4 text-primary-container dark:text-[#FFB4A4] shrink-0" />
-                  )}
-                  <span>{item.pillLabel}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Action Row */}
-        <div className="flex flex-wrap items-center gap-3.5 pt-3">
-          <button
-            type="button"
-            onClick={onStartFullSimulator}
-            className="px-6 sm:px-7 py-3.5 rounded-full bg-primary-container hover:bg-primary text-on-primary-container font-ledger-readout font-semibold text-[0.8125rem] shadow-[0_12px_24px_-6px_rgba(200,75,49,0.35)] active:scale-[0.98] transition-all flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary-container"
-          >
-            <span>Seçili Soruyu Çözmeye Başla</span>
-            <Maximize2 className="w-4 h-4" />
-          </button>
-
-          <div className="flex items-center gap-2 text-[0.8125rem] font-ledger-readout text-semantic-balance dark:text-secondary-fixed bg-secondary-fixed/40 dark:bg-[#113828]/80 px-3.5 py-2.5 rounded-full border border-secondary/20 dark:border-secondary-fixed/25">
-            <ShieldCheck className="w-4 h-4 shrink-0" />
-            <span className="font-medium">
-              T-Cetveli &amp; Bilanço &ldquo;Kendin Doldur&rdquo; Modu
-            </span>
-          </div>
-        </div>
-
-        {/* Mini Metric Band */}
-        <div className="grid grid-cols-3 gap-4 pt-6 border-t border-border-subtle dark:border-zinc-800 max-w-lg tabular-nums">
-          <div>
-            <div className="text-[1.15rem] sm:text-[1.25rem] font-hero-display font-bold text-text-primary dark:text-[#F5F3EE]">
-              101 &amp; 103 (-)
-            </div>
-            <div className="text-[0.75rem] font-ledger-readout text-text-muted dark:text-zinc-400">
-              Çek &amp; Ciro Soruları
-            </div>
-          </div>
-          <div>
-            <div className="text-[1.15rem] sm:text-[1.25rem] font-hero-display font-bold text-text-primary dark:text-[#F5F3EE]">
-              191 &amp; 391
-            </div>
-            <div className="text-[0.75rem] font-ledger-readout text-text-muted dark:text-zinc-400">
-              %20 KDV &amp; Mahsup
-            </div>
-          </div>
-          <div>
-            <div className="text-[1.15rem] sm:text-[1.25rem] font-hero-display font-bold text-text-primary dark:text-[#F5F3EE]">
-              T-Cetveli
-            </div>
-            <div className="text-[0.75rem] font-ledger-readout text-text-muted dark:text-zinc-400">
-              Kendin Doldur &amp; Bilanço
-            </div>
-          </div>
-        </div>
+        <div className="absolute inset-0 bg-gradient-to-r from-canvas via-canvas/90 to-canvas/40" />
+        <div className="absolute inset-0 bg-gradient-to-t from-canvas via-transparent to-canvas/65" />
       </div>
 
-      {/* Right Column (6 Cols) — Tactile Financial Voucher Stage */}
-      <div className="lg:col-span-6">
-        <div className="bg-surface dark:bg-[#1C1B19] rounded-[2rem] p-5 sm:p-6 lg:p-7 shadow-[0_12px_32px_-8px_rgba(24,24,27,0.06),0_2px_6px_-1px_rgba(24,24,27,0.04)] border border-border-subtle dark:border-zinc-800 space-y-5 relative overflow-hidden">
-          {/* Tactile Paper Watermark / Header Line */}
-          <div className="flex flex-wrap justify-between items-center gap-2 pb-3 border-b border-border-subtle dark:border-zinc-800">
-            <div className="flex items-center gap-2">
-              <ReceiptText className="w-4 h-4 text-text-secondary dark:text-zinc-400" />
-              <span className="text-[0.8125rem] font-ledger-readout font-semibold text-text-primary dark:text-[#F5F3EE]">
-                CANLI YEVMİYE &amp; T-CETVELİ ÖNİZLEMESİ
+      {/* Main Monumental Opening Stage */}
+      <div className="relative z-10 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 flex-1 flex items-center py-10 lg:py-16">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-end w-full">
+          {/* Left: Masked Line-Reveal Editorial Headline */}
+          <motion.div
+            style={prefersReduced ? undefined : { y: headlineY }}
+            className="lg:col-span-7 space-y-7 will-change-transform"
+          >
+            <h1 className="font-display text-[clamp(2.75rem,6.8vw,5.75rem)] leading-[1.03] tracking-[-0.03em] text-ink font-normal">
+              <span className="block overflow-hidden pb-1">
+                <motion.span
+                  className="block"
+                  initial={prefersReduced ? false : { y: '105%', opacity: 0 }}
+                  animate={{ y: '0%', opacity: 1 }}
+                  transition={{ duration: 0.72, ease: EASE_OUT_EXPO }}
+                >
+                  Çift taraflı muhasebeyi
+                </motion.span>
               </span>
-            </div>
-            <span className="px-2.5 py-0.5 rounded-full bg-surface-muted dark:bg-zinc-800 text-text-secondary dark:text-zinc-300 text-[0.6875rem] font-ledger-readout uppercase font-medium tabular-nums">
-              {activeVoucher.caseFileCode}
-            </span>
-          </div>
+              <span className="block overflow-hidden pb-1">
+                <motion.span
+                  className="block"
+                  initial={prefersReduced ? false : { y: '105%', opacity: 0 }}
+                  animate={{ y: '0%', opacity: 1 }}
+                  transition={{
+                    duration: 0.72,
+                    delay: 0.1,
+                    ease: EASE_OUT_EXPO,
+                  }}
+                >
+                  <em className="italic text-ink-secondary">görerek</em> çöz.
+                </motion.span>
+              </span>
+            </h1>
 
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeVoucher.id}
-              initial={{ opacity: 0, y: 8 }}
+            <motion.p
+              initial={prefersReduced ? false : { opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2, ease: 'easeOut' }}
-              className="space-y-4"
+              transition={{ duration: 0.65, delay: 0.22, ease: EASE_OUT_EXPO }}
+              className="text-ink-secondary text-base sm:text-lg leading-relaxed max-w-xl"
             >
-              {/* Stamped e-Invoice Voucher */}
-              <div className="bg-surface-muted/60 dark:bg-zinc-900/80 rounded-xl p-4 border border-border-subtle dark:border-zinc-800 relative overflow-hidden">
-                <div className="absolute -right-6 -bottom-6 w-28 h-28 rounded-full border-2 border-semantic-balance/20 dark:border-secondary-fixed/15 flex items-center justify-center pointer-events-none rotate-12">
-                  <span className="text-[0.625rem] font-ledger-readout uppercase text-semantic-balance/40 dark:text-secondary-fixed/30 font-bold tracking-widest text-center leading-tight">
-                    ÖRNEK BELGE
-                    <br />
-                    ÇÖZÜMÜ
-                  </span>
-                </div>
+              Yevmiye kayıtlarını gir, T-cetvellerini doldur, mizan ve bilançoyu
+              tek ekranda dengele. 11 üniversite senaryosu ve anlık doğrulama
+              motoruyla sınav pratiği yap.
+            </motion.p>
 
-                <div className="flex flex-wrap justify-between items-start gap-2 mb-3">
-                  <div>
-                    <span className="inline-block px-2 py-0.5 rounded bg-surface dark:bg-zinc-800 border border-border-subtle dark:border-zinc-700 text-[0.6875rem] font-ledger-readout text-text-secondary dark:text-zinc-300 font-semibold tabular-nums">
-                      {activeVoucher.invoiceBadge}
-                    </span>
-                    <p className="text-[0.75rem] font-ledger-readout text-text-muted dark:text-zinc-400 mt-1 tabular-nums">
-                      {activeVoucher.invoiceMeta}
-                    </p>
-                  </div>
-                  <span className="text-[0.75rem] font-ledger-readout font-semibold text-primary dark:text-[#FFB4A4] bg-accent-surface dark:bg-[#3A1D16] px-2.5 py-0.5 rounded">
-                    {activeVoucher.transactionTypeBadge}
-                  </span>
-                </div>
+            <motion.div
+              initial={prefersReduced ? false : { opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.65, delay: 0.32, ease: EASE_OUT_EXPO }}
+              className="flex flex-wrap items-center gap-3 pt-2"
+            >
+              <motion.button
+                type="button"
+                whileHover={prefersReduced ? undefined : { y: -2 }}
+                whileTap={prefersReduced ? undefined : { scale: 0.98 }}
+                onClick={onStartFullSimulator}
+                className="px-6 py-3 rounded-lg bg-accent hover:bg-accent-hover text-accent-fg text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas focus-visible:ring-accent"
+              >
+                İlk Vakayı Çözmeye Başla
+              </motion.button>
+              <motion.button
+                type="button"
+                whileHover={prefersReduced ? undefined : { y: -2 }}
+                whileTap={prefersReduced ? undefined : { scale: 0.98 }}
+                onClick={onScrollToDossiers}
+                className="px-6 py-3 rounded-lg border border-line-strong bg-surface/75 hover:bg-surface-2 text-ink text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                Senaryoları İncele
+              </motion.button>
+            </motion.div>
+          </motion.div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 font-ledger-readout text-[0.75rem] mb-3">
-                  <div className="p-2.5 bg-surface dark:bg-zinc-900 rounded border border-border-subtle dark:border-zinc-800">
-                    <span className="text-text-muted dark:text-zinc-400 block text-[0.6875rem]">
-                      Satıcı / Kaynak Taraf
-                    </span>
-                    <span className="font-semibold text-text-primary dark:text-zinc-100">
-                      {activeVoucher.sellerName}
-                    </span>
-                    <span className="text-text-muted dark:text-zinc-500 block text-[0.625rem] tabular-nums">
-                      {activeVoucher.sellerVkn}
-                    </span>
-                  </div>
-                  <div className="p-2.5 bg-surface dark:bg-zinc-900 rounded border border-border-subtle dark:border-zinc-800">
-                    <span className="text-text-muted dark:text-zinc-400 block text-[0.6875rem]">
-                      Alıcı / İşletme Tarafı
-                    </span>
-                    <span className="font-semibold text-text-primary dark:text-zinc-100">
-                      {activeVoucher.buyerName}
-                    </span>
-                    <span className="text-text-muted dark:text-zinc-500 block text-[0.625rem] tabular-nums">
-                      {activeVoucher.buyerVkn}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Monetary Breakdown Table */}
-                <div className="space-y-1 font-ledger-readout text-[0.8125rem] border-t border-dashed border-border-subtle dark:border-zinc-700 pt-2 tabular-nums">
-                  <div className="flex justify-between text-text-secondary dark:text-zinc-300">
-                    <span>{activeVoucher.subtotalLabel}</span>
-                    <span className="font-medium text-text-primary dark:text-zinc-100">
-                      {activeVoucher.subtotalAmount}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-text-secondary dark:text-zinc-300">
-                    <span>{activeVoucher.taxLabel}</span>
-                    <span className="font-medium text-text-primary dark:text-zinc-100">
-                      {activeVoucher.taxAmount}
-                    </span>
-                  </div>
-                  <div className="flex justify-between font-semibold text-text-primary dark:text-white text-[0.875rem] pt-1 border-t border-border-subtle dark:border-zinc-800">
-                    <span>Toplam İşlem Tutarı:</span>
-                    <span className="text-primary dark:text-[#FFB4A4] font-bold">
-                      {activeVoucher.totalAmount}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Tactile Journal Entry Voucher (Yevmiye Maddesi) */}
-              <div className="bg-surface dark:bg-zinc-900 rounded-xl p-4 border-2 border-border-subtle dark:border-zinc-800 shadow-xs space-y-3 tabular-nums">
-                <div className="flex justify-between items-center text-[0.8125rem] font-ledger-readout">
-                  <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded bg-surface-contrast dark:bg-[#F5F3EE] text-surface dark:text-[#18181B] text-[0.6875rem] font-bold">
-                      YEVMİYE DEFTERİ
-                    </span>
-                    <span className="text-text-primary dark:text-zinc-100 font-semibold">
-                      Madde No: {activeVoucher.entryNo}
-                    </span>
-                  </div>
-                  <span className="text-text-muted dark:text-zinc-400 text-[0.75rem]">
-                    Tarih: {activeVoucher.entryDate}
-                  </span>
-                </div>
-
-                {/* Table Header */}
-                <div className="grid grid-cols-12 gap-2 text-[0.6875rem] font-ledger-readout uppercase text-text-muted dark:text-zinc-400 font-bold border-b border-border-subtle dark:border-zinc-800 pb-1">
-                  <div className="col-span-2">KOD</div>
-                  <div className="col-span-5">HESAP ADI &amp; NEDENİ</div>
-                  <div className="col-span-2 text-right">BORÇ (SOL)</div>
-                  <div className="col-span-3 text-right">ALACAK (SAĞ)</div>
-                </div>
-
-                {/* Journal Lines */}
-                {activeVoucher.journalLines.map((line, lineIdx) => {
-                  const isCredit = line.side === 'CREDIT';
+          {/* Right: Live Architectural Ledger Preview with Spring Reveal & Parallax */}
+          <motion.div
+            initial={
+              prefersReduced ? false : { opacity: 0, y: 28, scale: 0.98 }
+            }
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.8, delay: 0.24, ease: EASE_OUT_EXPO }}
+            style={prefersReduced ? undefined : { y: cardY }}
+            className="lg:col-span-5 will-change-transform"
+          >
+            <div className="rounded-xl border border-line bg-surface/92 backdrop-blur-md shadow-2xl overflow-hidden">
+              {/* Sample Switcher Tabs with Sliding Pill */}
+              <div
+                role="tablist"
+                aria-label="Canlı yevmiye örnekleri"
+                className="flex flex-wrap items-center gap-1 p-2 border-b border-line bg-surface-2/60 h-auto"
+              >
+                {HERO_VOUCHER_SCENARIOS.map((item, idx) => {
+                  const active = idx === activeHeroScenarioIndex;
                   return (
-                    <div
-                      key={`${line.code}-${lineIdx}`}
-                      className={`grid grid-cols-12 gap-2 font-ledger-readout text-[0.78rem] sm:text-[0.8125rem] items-center py-1.5 ${
-                        lineIdx > 0
-                          ? 'border-t border-border-subtle/50 dark:border-zinc-800'
-                          : ''
-                      } ${
-                        isCredit
-                          ? 'bg-surface-muted/35 dark:bg-zinc-800/40 -mx-2 px-2 rounded'
-                          : ''
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => onSelectHeroScenarioIndex(idx)}
+                      className={`relative isolate px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                        active
+                          ? 'text-ink'
+                          : 'text-ink-secondary hover:text-ink'
                       }`}
                     >
-                      <div
-                        className={`col-span-2 font-bold ${
-                          isCredit
-                            ? 'text-secondary dark:text-secondary-fixed'
-                            : 'text-primary dark:text-[#FFB4A4]'
-                        }`}
-                      >
-                        {line.code}
-                      </div>
-                      <div
-                        className={`col-span-5 min-w-0 ${
-                          isCredit
-                            ? 'pl-3 sm:pl-4 border-l-2 border-primary/40 dark:border-primary-container/50'
-                            : ''
-                        }`}
-                      >
-                        <div className="font-semibold text-text-primary dark:text-zinc-100 truncate">
-                          {line.name}
-                        </div>
-                        <div className="text-[0.6875rem] text-text-muted dark:text-zinc-400 truncate">
-                          {line.subtitle}
-                        </div>
-                      </div>
-                      <div
-                        className={`col-span-2 text-right ${
-                          line.debit !== '—'
-                            ? 'font-semibold text-text-primary dark:text-zinc-100'
-                            : 'text-text-muted dark:text-zinc-500'
-                        }`}
-                      >
-                        {line.debit}
-                      </div>
-                      <div
-                        className={`col-span-3 text-right ${
-                          line.credit !== '—'
-                            ? 'font-bold text-secondary dark:text-secondary-fixed'
-                            : 'text-text-muted dark:text-zinc-500'
-                        }`}
-                      >
-                        {line.credit}
-                      </div>
-                    </div>
+                      {active && (
+                        <motion.span
+                          layoutId="hero-sample-tab"
+                          transition={{
+                            type: 'spring',
+                            stiffness: 420,
+                            damping: 32,
+                          }}
+                          className="absolute inset-0 rounded-md bg-surface border border-line shadow-xs z-0"
+                        />
+                      )}
+                      <span className="relative z-10">
+                        {scenarioShortLabels[idx] || item.pillLabel}
+                      </span>
+                    </button>
                   );
                 })}
               </div>
 
-              {/* Micro T-Accounts (Defterikebir T-Cetvelleri) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 tabular-nums">
-                {/* T-Account Left */}
-                <div className="bg-surface-muted/50 dark:bg-zinc-900/70 rounded-xl p-3 border border-border-subtle dark:border-zinc-800">
-                  <div className="text-center font-ledger-readout text-[0.75rem] font-bold pb-1 border-b-2 border-text-primary dark:border-zinc-300 text-text-primary dark:text-zinc-100">
-                    {activeVoucher.tAccountLeft.title}
-                  </div>
-                  <div className="grid grid-cols-2 divide-x divide-text-primary/30 dark:divide-zinc-700 pt-2 font-ledger-readout text-[0.75rem]">
-                    <div className="pr-2 space-y-1">
-                      <span className="text-[0.625rem] text-text-muted dark:text-zinc-400 block">
-                        SOL (BORÇ)
-                      </span>
-                      <div className="font-semibold text-semantic-balance dark:text-secondary-fixed">
-                        {activeVoucher.tAccountLeft.debitAmount}
+              {/* Animated Live Voucher */}
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={activeVoucher.id}
+                  initial={prefersReduced ? false : { opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReduced ? undefined : { opacity: 0, y: -8 }}
+                  transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+                  className="p-5 space-y-4 tabular-nums"
+                >
+                  <div className="flex items-baseline justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-mono text-ink-muted">
+                        Madde {activeVoucher.entryNo} · {activeVoucher.entryDate}
                       </div>
-                      <div className="text-[0.625rem] text-text-secondary dark:text-zinc-400">
-                        {activeVoucher.tAccountLeft.debitNote}
-                      </div>
-                    </div>
-                    <div className="pl-2 space-y-1 text-right">
-                      <span className="text-[0.625rem] text-text-muted dark:text-zinc-400 block">
-                        SAĞ (ALACAK)
-                      </span>
-                      <div className="text-text-muted dark:text-zinc-500">
-                        {activeVoucher.tAccountLeft.creditAmount}
-                      </div>
-                      <div className="text-[0.625rem] text-text-muted dark:text-zinc-500">
-                        {activeVoucher.tAccountLeft.creditNote}
+                      <div className="text-sm font-semibold text-ink mt-0.5">
+                        {activeVoucher.transactionTypeBadge}
                       </div>
                     </div>
-                  </div>
-                </div>
-
-                {/* T-Account Right */}
-                <div className="bg-surface-muted/50 dark:bg-zinc-900/70 rounded-xl p-3 border border-border-subtle dark:border-zinc-800">
-                  <div className="text-center font-ledger-readout text-[0.75rem] font-bold pb-1 border-b-2 border-text-primary dark:border-zinc-300 text-text-primary dark:text-zinc-100">
-                    {activeVoucher.tAccountRight.title}
-                  </div>
-                  <div className="grid grid-cols-2 divide-x divide-text-primary/30 dark:divide-zinc-700 pt-2 font-ledger-readout text-[0.75rem]">
-                    <div className="pr-2 space-y-1">
-                      <span className="text-[0.625rem] text-text-muted dark:text-zinc-400 block">
-                        SOL (BORÇ)
-                      </span>
-                      <div className="text-text-muted dark:text-zinc-500">
-                        {activeVoucher.tAccountRight.debitAmount}
-                      </div>
-                      <div className="text-[0.625rem] text-text-muted dark:text-zinc-500">
-                        {activeVoucher.tAccountRight.debitNote}
-                      </div>
-                    </div>
-                    <div className="pl-2 space-y-1 text-right">
-                      <span className="text-[0.625rem] text-text-muted dark:text-zinc-400 block">
-                        SAĞ (ALACAK)
-                      </span>
-                      <div className="font-semibold text-primary dark:text-[#FFB4A4]">
-                        {activeVoucher.tAccountRight.creditAmount}
-                      </div>
-                      <div className="text-[0.625rem] text-secondary dark:text-secondary-fixed">
-                        {activeVoucher.tAccountRight.creditNote}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Floating Balance Confirmation Strip */}
-              <div className="bg-surface-contrast text-surface rounded-xl p-3 flex flex-col sm:flex-row justify-between items-center gap-2 font-ledger-readout text-[0.75rem] sm:text-[0.8125rem] shadow-md tabular-nums">
-                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-secondary-fixed animate-ping shrink-0" />
-                  <span className="text-text-muted">
-                    BORÇ (SOL):{' '}
-                    <strong className="text-surface font-mono">
+                    <span className="font-mono text-sm font-semibold text-ink">
                       {activeVoucher.totalAmount}
-                    </strong>
-                  </span>
-                  <span className="text-text-muted">=</span>
-                  <span className="text-text-muted">
-                    ALACAK (SAĞ):{' '}
-                    <strong className="text-surface font-mono">
+                    </span>
+                  </div>
+
+                  {/* Staggered Ledger Lines */}
+                  <div className="border-t border-b border-line divide-y divide-line/60 font-mono text-xs">
+                    <div className="grid grid-cols-12 py-2 text-[11px] text-ink-muted">
+                      <span className="col-span-6">Hesap</span>
+                      <span className="col-span-3 text-right">Borç</span>
+                      <span className="col-span-3 text-right">Alacak</span>
+                    </div>
+                    {activeVoucher.journalLines.map((line, i) => {
+                      const isCredit = line.side === 'CREDIT';
+                      return (
+                        <motion.div
+                          key={`${line.code}-${i}`}
+                          initial={prefersReduced ? false : { opacity: 0, x: -6 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          transition={{
+                            duration: 0.22,
+                            delay: i * 0.045,
+                            ease: EASE_OUT_EXPO,
+                          }}
+                          className="grid grid-cols-12 py-2.5 items-center gap-1"
+                        >
+                          <div
+                            className={`col-span-6 min-w-0 ${
+                              isCredit ? 'pl-4' : ''
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className={`font-semibold shrink-0 ${
+                                  isCredit ? 'text-credit' : 'text-debit'
+                                }`}
+                              >
+                                {line.code}
+                              </span>
+                              <span className="font-sans text-ink truncate font-medium">
+                                {line.name}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="col-span-3 text-right text-ink">
+                            {line.debit}
+                          </div>
+                          <div className="col-span-3 text-right text-credit font-medium">
+                            {line.credit}
+                          </div>
+                        </motion.div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Equilibrium Footer */}
+                  <div className="flex items-center justify-between text-xs font-mono">
+                    <span className="text-ink-secondary">
+                      Borç {activeVoucher.totalAmount} = Alacak{' '}
                       {activeVoucher.totalAmount}
-                    </strong>
-                  </span>
-                </div>
-                <div className="px-3 py-1 rounded bg-secondary/30 text-secondary-fixed text-[0.72rem] font-bold flex items-center gap-1 border border-secondary/40 shrink-0">
-                  <CheckCheck className="w-3.5 h-3.5" />
-                  <span>BORÇ = ALACAK EŞİT ✓</span>
-                </div>
-              </div>
-            </motion.div>
-          </AnimatePresence>
+                    </span>
+                    <span className="text-credit font-semibold">Dengeli</span>
+                  </div>
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          </motion.div>
         </div>
       </div>
+
+      {/* Quiet Minimalist Scroll Indicator (No Cluttered Spec Strip) */}
+      {!prefersReduced && (
+        <motion.div
+          aria-hidden="true"
+          style={{ opacity: cueOpacity }}
+          className="relative z-10 flex justify-center pt-4"
+        >
+          <div className="flex flex-col items-center gap-2 text-[10px] font-mono text-ink-muted uppercase tracking-[0.2em]">
+            <span>Kaydır</span>
+            <span className="w-px h-8 bg-line-strong relative overflow-hidden">
+              <motion.span
+                animate={{ y: ['-100%', '260%'] }}
+                transition={{
+                  duration: 1.8,
+                  repeat: Infinity,
+                  ease: 'easeInOut',
+                }}
+                className="absolute inset-x-0 top-0 h-3 bg-ink"
+              />
+            </span>
+          </div>
+        </motion.div>
+      )}
     </section>
   );
 };

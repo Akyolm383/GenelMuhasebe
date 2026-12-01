@@ -1,12 +1,14 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { ACCOUNTS_LIST, getAccountByCode } from '../../core/accounts';
 import { ChevronDown, Search, Check } from 'lucide-react';
 
-interface AccountSelectProps {
-  value: string;
-  onChange: (accountCode: string) => void;
-  placeholder?: string;
+export interface AccountSelectProps {
+  readonly value: string;
+  readonly onChange: (accountCode: string) => void;
+  readonly onSelectComplete?: () => void;
+  readonly placeholder?: string;
+  readonly compact?: boolean;
 }
 
 interface DropdownPosition {
@@ -19,36 +21,58 @@ interface DropdownPosition {
 export const AccountSelect: React.FC<AccountSelectProps> = ({
   value,
   onChange,
-  placeholder = 'TDHP Hesap kodu veya adı seçiniz...',
+  onSelectComplete,
+  placeholder = 'Kod veya hesap adı yaz (örn: 153)...',
+  compact = false,
 }) => {
+  const listboxId = useId();
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
   const [position, setPosition] = useState<DropdownPosition>({
     top: 0,
     left: 0,
-    width: 360,
+    width: 380,
     openUpward: false,
   });
 
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const selectedAccount = value ? getAccountByCode(value) : undefined;
+
+  const filteredAccounts = useMemo(() => {
+    const q = searchTerm.trim().toLocaleLowerCase('tr-TR');
+    if (!q) return ACCOUNTS_LIST;
+
+    return ACCOUNTS_LIST.filter(
+      (acc) =>
+        acc.code.includes(q) ||
+        acc.name.toLocaleLowerCase('tr-TR').includes(q) ||
+        acc.description.toLocaleLowerCase('tr-TR').includes(q)
+    ).sort((a, b) => {
+      const aExact = a.code === q ? 0 : a.code.startsWith(q) ? 1 : 2;
+      const bExact = b.code === q ? 0 : b.code.startsWith(q) ? 1 : 2;
+      if (aExact !== bExact) return aExact - bExact;
+      return a.code.localeCompare(b.code);
+    });
+  }, [searchTerm]);
 
   const updatePosition = () => {
     if (!triggerRef.current) return;
     const rect = triggerRef.current.getBoundingClientRect();
-    const dropdownHeight = 320;
+    const dropdownHeight = 330;
     const spaceBelow = window.innerHeight - rect.bottom;
     const spaceAbove = rect.top;
 
     const openUpward = spaceBelow < dropdownHeight && spaceAbove > spaceBelow;
-    const width = Math.max(rect.width, 380);
+    const width = Math.min(Math.max(rect.width, 360), window.innerWidth - 24);
 
     let left = rect.left;
-    if (left + width > window.innerWidth - 16) {
-      left = Math.max(16, window.innerWidth - width - 16);
+    if (left + width > window.innerWidth - 12) {
+      left = Math.max(12, window.innerWidth - width - 12);
     }
 
     setPosition({
@@ -60,28 +84,33 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
   };
 
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return;
+    const timer = setTimeout(() => {
       updatePosition();
-      const timer = setTimeout(() => {
-        inputRef.current?.focus();
-      }, 40);
+      inputRef.current?.focus();
+    }, 10);
 
-      const handleScrollOrResize = () => {
-        updatePosition();
-      };
+    const handleScrollOrResize = () => updatePosition();
+    window.addEventListener('resize', handleScrollOrResize);
+    window.addEventListener('scroll', handleScrollOrResize, true);
 
-      window.addEventListener('resize', handleScrollOrResize);
-      window.addEventListener('scroll', handleScrollOrResize, true);
-
-      return () => {
-        clearTimeout(timer);
-        window.removeEventListener('resize', handleScrollOrResize);
-        window.removeEventListener('scroll', handleScrollOrResize, true);
-      };
-    }
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('resize', handleScrollOrResize);
+      window.removeEventListener('scroll', handleScrollOrResize, true);
+    };
   }, [isOpen]);
 
   useEffect(() => {
+    if (!isOpen || !listRef.current) return;
+    const activeEl = listRef.current.querySelector<HTMLElement>(
+      `[data-option-index="${activeIndex}"]`
+    );
+    activeEl?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
     function handleClickOutside(event: MouseEvent) {
       const target = event.target as Node;
       if (
@@ -93,51 +122,79 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
         setIsOpen(false);
       }
     }
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-      return () => document.removeEventListener('mousedown', handleClickOutside);
-    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isOpen]);
-
-  const filteredAccounts = ACCOUNTS_LIST.filter(
-    (acc) =>
-      acc.code.includes(searchTerm.trim()) ||
-      acc.name.toLowerCase().includes(searchTerm.trim().toLowerCase())
-  );
 
   const handleSelect = (code: string) => {
     onChange(code);
     setIsOpen(false);
     setSearchTerm('');
-  };
-
-  const getNatureBadgeStyle = (nature: string) => {
-    switch (nature) {
-      case 'AKTIF':
-        return 'bg-secondary-container/40 text-on-secondary-container border-secondary/30 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800/60';
-      case 'PASIF':
-        return 'bg-accent-surface text-primary border-primary/30 dark:bg-[#3A1D16] dark:text-[#FFB4A4] dark:border-primary/40';
-      case 'GELIR':
-        return 'bg-secondary-fixed/50 text-secondary border-secondary/30 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800/60';
-      case 'GIDER':
-        return 'bg-error-container/60 text-semantic-warning border-semantic-warning/30 dark:bg-rose-950/70 dark:text-rose-300 dark:border-rose-800/60';
-      default:
-        return 'bg-surface-muted text-text-secondary border-border-subtle dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700';
+    if (onSelectComplete) {
+      onSelectComplete();
+    } else {
+      triggerRef.current?.focus();
     }
   };
 
-  const getNatureLabel = (nature: string, accountClass?: number) => {
-    if (nature === 'AKTIF') {
-      return accountClass === 2 ? 'Aktif • Duran Varlık' : 'Aktif • Dönen Varlık';
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex((prev) =>
+        filteredAccounts.length === 0 ? 0 : (prev + 1) % filteredAccounts.length
+      );
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex((prev) =>
+        filteredAccounts.length === 0
+          ? 0
+          : (prev - 1 + filteredAccounts.length) % filteredAccounts.length
+      );
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const target = filteredAccounts[activeIndex];
+      if (target) handleSelect(target.code);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      setIsOpen(false);
+      triggerRef.current?.focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      setActiveIndex(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      setActiveIndex(Math.max(0, filteredAccounts.length - 1));
     }
-    if (nature === 'PASIF') {
-      if (accountClass === 5) return 'Pasif • Öz Kaynak';
-      if (accountClass === 4) return 'Pasif • U.V. Yabancı Kaynak';
-      return 'Pasif • K.V. Yabancı Kaynak';
+  };
+
+  const handleTriggerKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      setIsOpen(true);
+    } else if (/^[0-9a-zA-ZçğıöşüÇĞİÖŞÜ]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // Typing directly on focused button opens & pre-fills search!
+      e.preventDefault();
+      setSearchTerm(e.key);
+      setIsOpen(true);
     }
-    if (nature === 'GELIR') return 'Gelir Tablosu • Gelir';
-    if (nature === 'GIDER') return 'Maliyet / Gider Hesabı';
+  };
+
+  const getShortNature = (nature: string) => {
+    if (nature.includes('DUZENLEYICI')) return '(-) Düzenleyici';
+    if (nature === 'AKTIF') return 'Aktif';
+    if (nature === 'PASIF') return 'Pasif';
+    if (nature === 'GELIR') return 'Gelir';
+    if (nature === 'GIDER') return 'Gider';
     return nature;
+  };
+
+  const getNatureColor = (nature: string) => {
+    if (nature.includes('DUZENLEYICI')) return 'text-warn bg-warn-soft';
+    if (nature === 'AKTIF') return 'text-debit bg-debit-soft';
+    if (nature === 'PASIF') return 'text-credit bg-credit-soft';
+    if (nature === 'GELIR') return 'text-credit bg-credit-soft';
+    if (nature === 'GIDER') return 'text-danger bg-danger-soft';
+    return 'text-ink-secondary bg-surface-2';
   };
 
   return (
@@ -145,37 +202,40 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
       <button
         ref={triggerRef}
         type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className={`w-full text-left px-3 py-2 bg-surface dark:bg-zinc-900 border rounded-xl flex items-center justify-between text-sm transition-all focus:outline-none cursor-pointer ${
-          isOpen
-            ? 'border-primary ring-2 ring-primary/15 dark:border-[#FFB4A4]'
-            : 'border-border-subtle dark:border-zinc-800 hover:border-text-muted dark:hover:border-zinc-700'
-        }`}
+        role="combobox"
+        aria-expanded={isOpen}
+        aria-controls={listboxId}
+        aria-haspopup="listbox"
+        onClick={() => {
+          setActiveIndex(0);
+          setIsOpen((v) => !v);
+        }}
+        onKeyDown={handleTriggerKeyDown}
+        className={`w-full text-left bg-surface-2/70 hover:bg-surface-2 border rounded-lg flex items-center justify-between gap-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+          compact ? 'px-2.5 py-1.5 text-xs' : 'px-3 py-2 text-sm'
+        } ${isOpen ? 'border-accent bg-surface' : 'border-line'}`}
       >
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           {selectedAccount ? (
             <>
-              <span className="font-ledger-readout font-bold text-text-primary dark:text-white text-sm shrink-0">
+              <span className="font-mono font-semibold text-accent shrink-0">
                 {selectedAccount.code}
               </span>
-              <span className="font-semibold text-text-primary dark:text-zinc-100 uppercase tracking-tight truncate">
+              <span className="font-medium text-ink truncate">
                 {selectedAccount.name}
-              </span>
-              <span
-                className={`text-[11px] font-ledger-readout px-2 py-0.5 rounded border shrink-0 ${getNatureBadgeStyle(
-                  selectedAccount.nature
-                )}`}
-              >
-                {getNatureLabel(selectedAccount.nature, selectedAccount.accountClass)}
               </span>
             </>
           ) : (
-            <span className="text-text-muted dark:text-zinc-500 font-body-editorial text-xs sm:text-sm">
+            <span className="text-ink-muted truncate text-xs sm:text-sm">
               {placeholder}
             </span>
           )}
         </div>
-        <ChevronDown className="w-4 h-4 text-text-muted dark:text-zinc-500 shrink-0 ml-2" />
+        <ChevronDown
+          className={`w-4 h-4 text-ink-muted shrink-0 transition-transform duration-150 ${
+            isOpen ? 'rotate-180 text-accent' : ''
+          }`}
+        />
       </button>
 
       {isOpen &&
@@ -192,85 +252,100 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
               width: `${position.width}px`,
               zIndex: 99999,
             }}
-            className="bg-surface dark:bg-zinc-950 border border-border-subtle dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden ring-1 ring-black/5 dark:ring-zinc-800"
+            className="bg-surface border border-line-strong rounded-xl shadow-2xl overflow-hidden"
           >
-            {/* Arama Çubuğu */}
-            <div className="p-3 border-b border-border-subtle dark:border-zinc-800 bg-surface-muted/60 dark:bg-zinc-900 flex items-center gap-2">
-              <Search className="w-4 h-4 text-text-muted shrink-0" />
+            <div className="px-3 py-2.5 border-b border-line bg-surface-2/60 flex items-center gap-2">
+              <Search className="w-4 h-4 text-ink-muted shrink-0" />
               <input
                 ref={inputRef}
                 type="text"
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Hesap kodu (örn: 153, 191, 320) veya adı ara..."
-                className="w-full text-xs font-ledger-readout bg-transparent border-none focus:outline-none focus:ring-0 text-text-primary dark:text-white placeholder-text-muted"
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  setActiveIndex(0);
+                }}
+                onKeyDown={handleInputKeyDown}
+                aria-label="TDHP hesabı ara"
+                placeholder="Kod (153, 191, 320) veya ad yaz..."
+                className="w-full text-xs sm:text-sm font-mono bg-transparent border-none focus:outline-none text-ink placeholder:text-ink-muted"
               />
               {searchTerm && (
                 <button
                   type="button"
                   onClick={() => setSearchTerm('')}
-                  className="text-[11px] font-ledger-readout text-primary hover:underline px-1 cursor-pointer"
+                  className="text-xs text-ink-muted hover:text-ink cursor-pointer px-1"
                 >
                   Temizle
                 </button>
               )}
             </div>
 
-            {/* Hesap Listesi */}
-            <div className="max-h-64 overflow-y-auto divide-y divide-border-subtle/60 dark:divide-zinc-800">
+            <div
+              ref={listRef}
+              id={listboxId}
+              role="listbox"
+              className="max-h-64 overflow-y-auto divide-y divide-line/60"
+            >
               {filteredAccounts.length > 0 ? (
-                filteredAccounts.map((acc) => {
+                filteredAccounts.map((acc, idx) => {
                   const isSelected = acc.code === value;
+                  const isActive = idx === activeIndex;
                   return (
-                    <div
+                    <button
                       key={acc.code}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      data-option-index={idx}
+                      onMouseEnter={() => setActiveIndex(idx)}
                       onClick={() => handleSelect(acc.code)}
-                      className={`px-3.5 py-2.5 cursor-pointer flex items-center justify-between hover:bg-surface-muted/60 dark:hover:bg-zinc-900 transition-colors text-xs ${
-                        isSelected
-                          ? 'bg-accent-surface/50 dark:bg-zinc-900 font-semibold'
-                          : ''
+                      className={`w-full text-left px-3 py-2 cursor-pointer flex items-center justify-between gap-2 transition-colors text-xs ${
+                        isActive
+                          ? 'bg-accent-soft text-ink'
+                          : isSelected
+                          ? 'bg-surface-2/80 text-ink'
+                          : 'hover:bg-surface-2/50 text-ink'
                       }`}
                     >
-                      <div className="flex items-center gap-2.5 pr-2 min-w-0">
-                        <span className="font-ledger-readout font-bold text-text-primary dark:text-zinc-200 text-xs w-9 shrink-0">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="font-mono font-semibold text-accent w-8 shrink-0">
                           {acc.code}
                         </span>
                         <div className="min-w-0">
-                          <span className="text-text-primary dark:text-white text-xs font-semibold block truncate">
+                          <div className="font-medium text-ink truncate">
                             {acc.name}
-                          </span>
-                          <span className="text-[11px] text-text-muted dark:text-zinc-400 block truncate font-body-editorial">
-                            {acc.description}
-                          </span>
+                          </div>
+                          <div className="text-[11px] text-ink-muted truncate">
+                            {acc.ruleExplanation}
+                          </div>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <span
-                          className={`text-[10px] font-ledger-readout font-bold uppercase px-2 py-0.5 rounded border tracking-wide ${getNatureBadgeStyle(
+                          className={`text-[10px] font-mono font-medium px-1.5 py-0.5 rounded ${getNatureColor(
                             acc.nature
                           )}`}
                         >
-                          {acc.nature}
+                          {getShortNature(acc.nature)}
                         </span>
                         {isSelected && (
-                          <Check className="w-4 h-4 text-primary ml-1 shrink-0" />
+                          <Check className="w-3.5 h-3.5 text-accent shrink-0" />
                         )}
                       </div>
-                    </div>
+                    </button>
                   );
                 })
               ) : (
-                <div className="p-5 text-center text-xs font-ledger-readout text-text-muted">
-                  &quot;{searchTerm}&quot; ile eşleşen TDHP hesabı bulunamadı.
+                <div className="p-5 text-center text-xs text-ink-muted">
+                  &ldquo;{searchTerm}&rdquo; için hesap bulunamadı.
                 </div>
               )}
             </div>
 
-            {/* Alt Çubuk */}
-            <div className="px-3.5 py-2 bg-surface-muted/50 dark:bg-zinc-900 border-t border-border-subtle dark:border-zinc-800 text-[11px] font-ledger-readout text-text-muted flex items-center justify-between">
-              <span>{filteredAccounts.length} hesap listeleniyor</span>
-              <span>TDHP &amp; VUK Standart</span>
+            <div className="px-3 py-1.5 bg-surface-2/50 border-t border-line text-[11px] font-mono text-ink-muted flex items-center justify-between">
+              <span>{filteredAccounts.length} hesap</span>
+              <span>↑↓ Seç · Enter Onayla · Esc Kapat</span>
             </div>
           </div>,
           document.body

@@ -4,15 +4,21 @@ import { WelcomeScreen } from './components/screens/WelcomeScreen';
 import { WorkspaceScreen } from './components/screens/WorkspaceScreen';
 import { SummaryScreen } from './components/screens/SummaryScreen';
 import { HintModal } from './components/HintModal';
+import { ScenarioGeneratorModal } from './components/ScenarioGeneratorModal';
+import { CommandPalette } from './components/common/CommandPalette';
+import { ModalDialog } from './components/common/ModalDialog';
 import { ACCOUNTS_LIST } from './core/accounts';
-import { BookOpen, Scale, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 
 export const App: React.FC = () => {
-  const { currentScreen, theme } = useAccountingStore();
+  const { currentScreen, theme, mode } = useAccountingStore();
   const [showAccountsReference, setShowAccountsReference] = useState(false);
+  const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [showGlobalGenerator, setShowGlobalGenerator] = useState(false);
+  const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
   const [refSearch, setRefSearch] = useState('');
 
-  // DOM theme synchronization on mount / change
+  // DOM theme synchronization
   useEffect(() => {
     if (typeof document !== 'undefined') {
       if (theme === 'dark') {
@@ -23,24 +29,41 @@ export const App: React.FC = () => {
     }
   }, [theme]);
 
+  // Global Ctrl+K / Cmd+K Command Palette shortcut
+  useEffect(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowCommandPalette((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, []);
+
   const filteredReference = ACCOUNTS_LIST.filter(
     (a) =>
       a.code.includes(refSearch.trim()) ||
-      a.name.toLowerCase().includes(refSearch.trim().toLowerCase())
+      a.name
+        .toLocaleLowerCase('tr-TR')
+        .includes(refSearch.trim().toLocaleLowerCase('tr-TR'))
   );
 
   return (
-    <div className="min-h-screen bg-background dark:bg-[#121211] text-text-primary dark:text-[#F5F3EE] flex flex-col font-body-editorial paper-texture transition-colors">
-      {/* 1. Ekran Yönlendirmesi */}
+    <div className="min-h-dvh bg-canvas text-ink flex flex-col font-sans transition-colors">
       {currentScreen === 'welcome' && (
         <WelcomeScreen
           onOpenAccountsGuide={() => setShowAccountsReference(true)}
+          onOpenCommandPalette={() => setShowCommandPalette(true)}
         />
       )}
 
       {currentScreen === 'workspace' && (
         <WorkspaceScreen
           onOpenAccountsGuide={() => setShowAccountsReference(true)}
+          onOpenCommandPalette={() => setShowCommandPalette(true)}
+          isCalculatorOpen={isCalculatorOpen}
+          setIsCalculatorOpen={setIsCalculatorOpen}
         />
       )}
 
@@ -50,84 +73,122 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* 2. Modallar */}
+      {/* Progressive Socratic Hint Modal */}
       <HintModal />
 
-      {/* 3. Hesap Planı Hızlı Başvuru Rehberi Modalı (Tactile Atelier Uyumlu) */}
-      {showAccountsReference && (
-        <div className="fixed inset-0 z-50 bg-surface-contrast/65 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-surface dark:bg-[#1C1B19] rounded-[2rem] shadow-2xl max-w-2xl w-full border border-border-subtle dark:border-zinc-800 overflow-hidden flex flex-col max-h-[85vh] animate-in fade-in zoom-in-95 duration-150">
-            <div className="bg-surface-contrast text-surface px-6 py-4 flex items-center justify-between border-b border-border-subtle/20">
-              <div className="flex items-center gap-2.5">
-                <BookOpen className="w-5 h-5 text-secondary-fixed" />
-                <div>
-                  <h3 className="font-hero-display font-bold text-sm sm:text-base">
-                    Tekdüzen Hesap Planı ve İşleyiş Kuralları
-                  </h3>
-                  <span className="text-[0.6875rem] font-ledger-readout text-text-muted block">
-                    GM / ATÖLYE • VUK &amp; TDHP Referans Dizini
-                  </span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowAccountsReference(false)}
-                className="p-1.5 text-zinc-400 hover:text-white rounded-full hover:bg-white/10 transition-colors cursor-pointer"
-                aria-label="Kapat"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      {/* Global Ctrl+K Command Palette */}
+      <CommandPalette
+        isOpen={showCommandPalette}
+        onClose={() => setShowCommandPalette(false)}
+        onOpenCalculator={
+          currentScreen === 'workspace'
+            ? () => setIsCalculatorOpen(true)
+            : undefined
+        }
+        onOpenGenerator={() => setShowGlobalGenerator(true)}
+      />
 
-            <div className="p-4 bg-surface-muted/60 dark:bg-zinc-900 border-b border-border-subtle dark:border-zinc-800">
-              <input
-                type="text"
-                value={refSearch}
-                onChange={(e) => setRefSearch(e.target.value)}
-                placeholder="Hesap kodu veya adı arayın (Örn: 100, Kasa, 153, 320)..."
-                className="w-full text-[0.8125rem] font-ledger-readout p-3 bg-surface dark:bg-zinc-950 border border-border-subtle dark:border-zinc-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-container text-text-primary dark:text-white placeholder-text-muted"
-              />
-            </div>
+      {/* Global Generator Modal (reachable from Command Palette anywhere) */}
+      <ScenarioGeneratorModal
+        isOpen={showGlobalGenerator}
+        onClose={() => setShowGlobalGenerator(false)}
+        selectedMode={mode}
+      />
 
-            <div className="p-5 space-y-3 overflow-y-auto flex-1 text-xs tabular-nums">
-              {filteredReference.map((acc) => (
-                <div
-                  key={acc.code}
-                  className="p-4 bg-surface-muted/35 dark:bg-zinc-900/60 border border-border-subtle dark:border-zinc-800 rounded-2xl space-y-1.5 hover:border-primary/40 transition-colors"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-text-primary dark:text-white">
-                    <span className="font-ledger-readout text-primary dark:text-[#FFB4A4] text-sm font-bold">
-                      {acc.code} — {acc.name}
-                    </span>
-                    <span className="text-[0.6875rem] uppercase font-ledger-readout font-semibold px-2.5 py-0.5 rounded-full bg-surface dark:bg-zinc-800 border border-border-subtle dark:border-zinc-700 text-text-secondary dark:text-zinc-300">
-                      {acc.nature} • Normal Bakiye: {acc.normalBalance}
-                    </span>
-                  </div>
-                  <p className="text-text-secondary dark:text-zinc-400 leading-relaxed font-body-editorial text-[0.8125rem]">
-                    {acc.description}
-                  </p>
-                  <p className="text-semantic-balance dark:text-secondary-fixed font-ledger-readout font-medium pt-1 flex items-center gap-1.5 text-[0.75rem]">
-                    <Scale className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      <strong>Kural:</strong> {acc.ruleExplanation}
-                    </span>
-                  </p>
-                </div>
-              ))}
-            </div>
+      {/* TDHP Accounts Reference Modal (Native <dialog>) */}
+      <ModalDialog
+        isOpen={showAccountsReference}
+        onClose={() => setShowAccountsReference(false)}
+        ariaLabelledBy="tdhp-ref-title"
+        maxWidthClass="max-w-2xl"
+      >
+        <div className="px-5 py-4 border-b border-line flex items-center justify-between bg-surface">
+          <div>
+            <h1
+              id="tdhp-ref-title"
+              className="font-sans font-semibold text-base text-ink"
+            >
+              Tekdüzen Hesap Planı Sözlüğü
+            </h1>
+            <p className="text-xs font-mono text-ink-muted mt-0.5">
+              {ACCOUNTS_LIST.length} standart hesap ve işleyiş kuralı
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowAccountsReference(false)}
+            aria-label="Kapat"
+            className="p-1.5 rounded-lg text-ink-muted hover:text-ink hover:bg-surface-2 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
 
-            <div className="p-4 bg-surface-muted/50 dark:bg-zinc-900 border-t border-border-subtle dark:border-zinc-800 text-right">
-              <button
-                type="button"
-                onClick={() => setShowAccountsReference(false)}
-                className="px-6 py-2.5 bg-primary-container hover:bg-primary text-on-primary-container text-xs font-ledger-readout font-semibold rounded-full cursor-pointer transition-colors"
-              >
-                Kapat
-              </button>
-            </div>
+        <div className="p-4 border-b border-line bg-surface-2/50">
+          <div className="relative">
+            <Search className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={refSearch}
+              onChange={(e) => setRefSearch(e.target.value)}
+              autoFocus
+              aria-label="Hesap kodu veya adı ara"
+              placeholder="Kod veya ad ara (100, Kasa, 153, 320)..."
+              className="w-full pl-9 pr-3 py-2 rounded-lg bg-surface border border-line text-sm font-mono text-ink placeholder:text-ink-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            />
           </div>
         </div>
-      )}
+
+        <div className="overflow-y-auto max-h-[58dvh] divide-y divide-line/70 tabular-nums">
+          {filteredReference.map((acc) => (
+            <div
+              key={acc.code}
+              className="px-5 py-3.5 space-y-1 hover:bg-surface-2/40 transition-colors"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-semibold text-sm text-ink">
+                  <span className="font-mono text-accent mr-2">{acc.code}</span>
+                  <span>{acc.name}</span>
+                </div>
+                <span
+                  className={`text-[11px] font-mono px-2 py-0.5 rounded ${
+                    acc.nature.startsWith('DUZENLEYICI')
+                      ? 'bg-warn-soft text-warn'
+                      : acc.normalBalance === 'BORC'
+                      ? 'bg-debit-soft text-debit'
+                      : 'bg-credit-soft text-credit'
+                  }`}
+                >
+                  {acc.nature.startsWith('DUZENLEYICI')
+                    ? 'Düzenleyici (-)'
+                    : acc.normalBalance === 'BORC'
+                    ? 'Borç Kalan'
+                    : 'Alacak Kalan'}
+                </span>
+              </div>
+              <p className="text-xs text-ink-secondary leading-relaxed">
+                {acc.description}
+              </p>
+              <p className="text-xs font-mono text-ink-muted">
+                Kural: {acc.ruleExplanation}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        <div className="px-5 py-3 border-t border-line bg-surface-2/40 flex items-center justify-between">
+          <span className="text-xs font-mono text-ink-muted">
+            {filteredReference.length} hesap gösteriliyor
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowAccountsReference(false)}
+            className="px-4 py-1.5 rounded-lg bg-accent hover:bg-accent-hover text-accent-fg text-xs font-semibold cursor-pointer"
+          >
+            Kapat
+          </button>
+        </div>
+      </ModalDialog>
     </div>
   );
 };
